@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "product_glue_bottles.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

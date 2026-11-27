@@ -1,0 +1,103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function userExists(uid) {
+      return exists(userPath(uid));
+    }
+
+    function userData(uid) {
+      return get(userPath(uid)).data;
+    }
+
+    function isActiveUser() {
+      return isEmailVerified()
+        && userExists(request.auth.uid)
+        && userData(request.auth.uid).accountStatus == 'active';
+    }
+
+    function hasAdminClaim() {
+      return request.auth.token.admin == true || request.auth.token.role == 'admin';
+    }
+
+    function isAdmin() {
+      return isEmailVerified()
+        && (
+          hasAdminClaim()
+          || (userExists(request.auth.uid)
+              && userData(request.auth.uid).role == 'admin'
+              && userData(request.auth.uid).accountStatus == 'active')
+        );
+    }
+
+    // Users collection: strict role & status protection
+    match /users/{userId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+
+      // Independent User self-registration only: role must be 'user' and accountStatus must be 'active'
+      allow create: if isAuthenticated()
+        && request.auth.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.accountStatus == 'active'
+        && request.resource.data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName']);
+
+      // Users may only update their own non-privileged profile fields; Admins may update accountStatus
+      allow update: if (
+          isAdmin()
+          && request.resource.data.uid == resource.data.uid
+          && !(request.auth.uid == userId && request.resource.data.accountStatus != resource.data.accountStatus)
+        ) || (
+          isActiveUser()
+          && request.auth.uid == userId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.accountStatus == resource.data.accountStatus
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName'])
+        );
+
+      allow delete: if isAdmin() && request.auth.uid != userId;
+    }
+
+    // Supplies collection: strict ownerUserId isolation for users; full access for active Admins
+    match /supplies/{supplyId} {
+      allow read: if isAdmin()
+        || (isActiveUser() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if isAdmin()
+        || (isActiveUser() && request.resource.data.ownerUserId == request.auth.uid);
+
+      allow update: if isAdmin()
+        || (
+          isActiveUser()
+          && resource.data.ownerUserId == request.auth.uid
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+        );
+
+      allow delete: if isAdmin()
+        || (isActiveUser() && resource.data.ownerUserId == request.auth.uid);
+    }
+
+    // Immutable audit trail: Admin read/create only
+    match /activityLogs/{activityId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "product_canvas_sheets.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
