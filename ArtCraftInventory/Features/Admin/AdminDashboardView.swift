@@ -27,7 +27,7 @@ struct AdminDashboardView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 108)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .navigationTitle("Admin Dashboard")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

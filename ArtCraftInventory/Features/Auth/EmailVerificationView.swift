@@ -10,7 +10,7 @@ struct EmailVerificationView: View {
 
     var body: some View {
         ZStack {
-            Theme.screenBackground.ignoresSafeArea()
+            GlassBackdropView()
 
             VStack(spacing: 24) {
                 Spacer()

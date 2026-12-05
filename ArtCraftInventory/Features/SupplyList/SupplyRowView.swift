@@ -51,22 +51,29 @@ struct SupplyRowView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
                 }
+
+                if let expiryBadge = ExpirationBadge(supply: supply, compact: false) {
+                    expiryBadge
+                }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Theme.cardBackground,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Theme.glassTint)
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
-                    isAlert ? supply.stockStatus.tint.opacity(0.35) : Theme.primary.opacity(0.06),
-                    lineWidth: isAlert ? 1.25 : 1
+                    Theme.glassBorderGradient(highlight: isAlert ? supply.stockStatus.tint : nil),
+                    lineWidth: isAlert ? 1.35 : 1
                 )
         }
-        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 4)
+        .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 5)
         .accessibilityElement(children: .combine)
     }
 }

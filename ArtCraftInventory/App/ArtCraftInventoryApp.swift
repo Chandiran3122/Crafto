@@ -7,6 +7,7 @@ struct ArtCraftInventoryApp: App {
     @StateObject private var sessionManager: SessionManager
     @StateObject private var coordinator: AppCoordinator
     @StateObject private var store: SupplyStore
+    @StateObject private var networkMonitor = NetworkMonitor()
 
     init() {
         if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil,
@@ -19,6 +20,7 @@ struct ArtCraftInventoryApp: App {
         let appCoordinator = AppCoordinator(sessionManager: session)
         let supplyStore = SupplyStore()
         supplyStore.bind(to: session)
+        _ = InventoryNotificationService.shared
 
         _sessionManager = StateObject(wrappedValue: session)
         _coordinator = StateObject(wrappedValue: appCoordinator)
@@ -30,7 +32,8 @@ struct ArtCraftInventoryApp: App {
             RootView(
                 store: store,
                 sessionManager: sessionManager,
-                coordinator: coordinator
+                coordinator: coordinator,
+                networkMonitor: networkMonitor
             )
             .environment(\.locale, Locale(identifier: "en_US"))
             .onOpenURL { url in

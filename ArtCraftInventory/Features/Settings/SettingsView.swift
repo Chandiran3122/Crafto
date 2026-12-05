@@ -1,15 +1,18 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct SettingsView: View {
     @ObservedObject var sessionManager: SessionManager
     let store: SupplyStore?
     @StateObject private var viewModel: SettingsViewModel
+    @ObservedObject private var notificationService = InventoryNotificationService.shared
 
     @State private var showingEditProfile = false
     @State private var showingChangePassword = false
     @State private var showingPasswordResetSheet = false
     @State private var showingLogoutConfirmation = false
-    @State private var showingResetConfirmation = false
+    @State private var reminderStatusMessage: String?
 
     init(sessionManager: SessionManager, store: SupplyStore? = nil) {
         self.sessionManager = sessionManager
@@ -24,13 +27,14 @@ struct SettingsView: View {
                 accountManagementSection
                 securitySection
                 if let store, !viewModel.isAdmin {
+                    notificationsSection(store: store)
                     inventoryDataSection(store: store)
                 }
                 aboutSection
                 logoutSection
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .navigationTitle("Profile")
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: 88)
@@ -44,6 +48,9 @@ struct SettingsView: View {
             .sheet(isPresented: $showingPasswordResetSheet) {
                 ResetPasswordViaEmailSheet(viewModel: viewModel)
             }
+            .task {
+                await notificationService.refreshAuthorizationStatus()
+            }
             .confirmationDialog(
                 "Log Out of CraftStock?",
                 isPresented: $showingLogoutConfirmation,
@@ -55,18 +62,6 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Clears your active session and returns to the Login screen.")
-            }
-            .confirmationDialog(
-                "Load CraftStock Sample Catalog?",
-                isPresented: $showingResetConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Load Sample Catalog", role: .destructive) {
-                    store?.resetToSampleCatalog()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Adds the 11 CraftStock sample supplies to your personal inventory.")
             }
         }
     }
@@ -151,19 +146,111 @@ struct SettingsView: View {
         }
     }
 
+    private func notificationsSection(store: SupplyStore) -> some View {
+        Section {
+            Toggle(isOn: $notificationService.lowStockAlertsEnabled) {
+                Label("Low-Stock Push Alerts", systemImage: "bell.badge.fill")
+            }
+            .onChange(of: notificationService.lowStockAlertsEnabled) { _, enabled in
+                if enabled {
+                    Task {
+                        _ = await notificationService.requestPermissionIfNeeded()
+                        notificationService.syncScheduledReminders(for: store.supplies)
+                    }
+                }
+            }
+
+            Toggle(isOn: $notificationService.expirationAlertsEnabled) {
+                Label("Expiration & Shelf-Life Alerts", systemImage: "hourglass.badge.plus")
+            }
+            .onChange(of: notificationService.expirationAlertsEnabled) { _, enabled in
+                if enabled {
+                    Task {
+                        _ = await notificationService.requestPermissionIfNeeded()
+                        notificationService.syncScheduledReminders(for: store.supplies)
+                    }
+                }
+            }
+
+            Picker("Morning Restock Digest", selection: $notificationService.restockDigestFrequency) {
+                ForEach(RestockDigestFrequency.allCases) { frequency in
+                    Text(frequency.rawValue).tag(frequency)
+                }
+            }
+            .onChange(of: notificationService.restockDigestFrequency) { _, frequency in
+                if frequency != .off {
+                    Task {
+                        _ = await notificationService.requestPermissionIfNeeded()
+                        notificationService.syncScheduledReminders(for: store.supplies)
+                    }
+                }
+            }
+
+            if notificationService.restockDigestFrequency != .off {
+                DatePicker(
+                    "Morning Reminder Time",
+                    selection: $notificationService.digestTimeDate,
+                    displayedComponents: .hourAndMinute
+                )
+            }
+
+            switch notificationService.authorizationStatus {
+            case .notDetermined:
+                Button {
+                    Task {
+                        let granted = await notificationService.requestPermissionIfNeeded()
+                        notificationService.syncScheduledReminders(for: store.supplies)
+                        reminderStatusMessage = granted
+                            ? "Notifications enabled."
+                            : "Permission was not granted."
+                    }
+                } label: {
+                    Label("Allow Push Notifications", systemImage: "bell.fill")
+                }
+            case .denied:
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Label("Notifications Disabled — Open Settings", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+            case .authorized, .provisional, .ephemeral:
+                Button {
+                    Task {
+                        let sent = await notificationService.sendTestNotification()
+                        reminderStatusMessage = sent
+                            ? "Test reminder scheduled in 2 seconds."
+                            : "Unable to schedule notification."
+                    }
+                } label: {
+                    Label("Send Test Reminder", systemImage: "paperplane.fill")
+                }
+            @unknown default:
+                EmptyView()
+            }
+
+            if let reminderStatusMessage {
+                Text(reminderStatusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Reminders & Alerts")
+        } footer: {
+            Text("Alerts notify you when supplies drop to or below minimum stock, when shelf-life dates approach, or in a morning restock digest.")
+        }
+    }
+
     private func inventoryDataSection(store: SupplyStore) -> some View {
         Section("Personal Inventory Data") {
             ShareLink(
-                item: store.inventoryCSV(),
-                subject: Text("CraftStock Personal Inventory Export (CSV)")
+                item: store.excelExportDocument,
+                subject: Text("CraftStock Personal Inventory Export (Excel)"),
+                preview: SharePreview("CraftStock_Inventory.xlsx", icon: Image(systemName: "tablecells.fill"))
             ) {
-                Label("Export My Inventory (CSV)", systemImage: "square.and.arrow.up")
-            }
-
-            Button {
-                showingResetConfirmation = true
-            } label: {
-                Label("Load CraftStock Sample Catalog", systemImage: "arrow.clockwise")
+                Label("Export My Inventory (Excel)", systemImage: "tablecells.badge.ellipsis")
             }
         }
     }

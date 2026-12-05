@@ -24,7 +24,7 @@ struct StockManagementView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 108)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)

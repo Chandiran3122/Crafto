@@ -175,7 +175,7 @@ struct GlobalInventoryView: View {
                 }
                 .scrollContentBackground(.hidden)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .navigationTitle("Global Inventory")
             .searchable(text: $viewModel.searchText, prompt: "Search supply, category, or owner")
             .safeAreaInset(edge: .bottom) {

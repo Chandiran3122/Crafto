@@ -14,6 +14,8 @@ final class SupplyFormViewModel: ObservableObject {
     @Published var category: SupplyCategory = .painting
     @Published var storageLocation = ""
     @Published var purchaseDate = Date()
+    @Published var hasExpirationDate = false
+    @Published var expirationDate = Calendar.current.date(byAdding: .month, value: 6, to: Date()) ?? Date()
     @Published var brand = ""
     @Published var shade = ""
     @Published var colorCode = ""
@@ -50,6 +52,10 @@ final class SupplyFormViewModel: ObservableObject {
             category = supply.category
             storageLocation = supply.storageLocation
             purchaseDate = supply.purchaseDate
+            if let expiry = supply.expirationDate {
+                hasExpirationDate = true
+                expirationDate = expiry
+            }
             brand = supply.brand
             shade = supply.shade
             colorCode = supply.colorCode
@@ -171,9 +177,11 @@ final class SupplyFormViewModel: ObservableObject {
                     category: category,
                     storageLocation: storageLocation.trimmed,
                     purchaseDate: purchaseDate,
+                    expirationDate: hasExpirationDate ? expirationDate : nil,
                     brand: brand.trimmed,
                     shade: shade.trimmed,
                     colorCode: colorCode.trimmed,
+                    barcode: barcode.trimmed,
                     swatchHex: swatchColor.hexString,
                     usageNotes: usageNotes.trimmed,
                     stockStatus: stockStatus,
@@ -197,6 +205,7 @@ final class SupplyFormViewModel: ObservableObject {
             supply.category = category
             supply.storageLocation = storageLocation.trimmed
             supply.purchaseDate = purchaseDate
+            supply.expirationDate = hasExpirationDate ? expirationDate : nil
             supply.brand = brand.trimmed
             supply.shade = shade.trimmed
             supply.colorCode = colorCode.trimmed

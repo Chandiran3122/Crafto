@@ -12,7 +12,7 @@ struct AuthView: View {
 
     var body: some View {
         ZStack {
-            Theme.screenBackground.ignoresSafeArea()
+            GlassBackdropView()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
@@ -186,8 +186,12 @@ struct AuthView: View {
             }
         }
         .padding(5)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+        }
+        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 4)
     }
 
     private var firebaseConfigurationBanner: some View {

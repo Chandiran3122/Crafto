@@ -1,12 +1,12 @@
 import Foundation
 import Combine
 
-/// Single source of truth for CraftStock inventory data, stock movement logs, and CSV exports.
+/// Single source of truth for CraftStock inventory data, stock movement logs, and Excel exports.
 /// When bound to a verified `SessionManager`, all reads and writes are strictly scoped to `ownerUserId == currentUser.uid`.
 @MainActor
 final class SupplyStore: ObservableObject {
     @Published private(set) var supplies: [Supply] = []
-    @Published private(set) var monthlyStats: [MonthlyStockStat] = MonthlyStockSample.baseline
+    @Published private(set) var monthlyStats: [MonthlyStockStat] = MonthlyStockStat.emptyBaseline()
     @Published private(set) var activities: [StockActivity] = []
     @Published private(set) var isSyncing = false
     @Published var errorMessage: String?
@@ -19,11 +19,11 @@ final class SupplyStore: ObservableObject {
     private let permissionService: PermissionService
     private let defaults: UserDefaults
     private let isPreviewStore: Bool
+    private let notificationService: InventoryNotificationService?
 
     private var sessionCancellable: AnyCancellable?
     private var cloudListenerHandle: AnyObject?
 
-    private static let seededKey = "hasSeededCraftStockSupplies"
     private static let activitiesFileName = "craftstock_activities.json"
 
     init(
@@ -31,27 +31,21 @@ final class SupplyStore: ObservableObject {
         cloudSync: UserSupplySyncing? = nil,
         permissionService: PermissionService = PermissionService(),
         defaults: UserDefaults = .standard,
-        seedSampleData: Bool = false,
-        isPreviewStore: Bool = false
+        isPreviewStore: Bool = false,
+        notificationService: InventoryNotificationService? = nil
     ) {
         self.repository = repository
         self.cloudSync = cloudSync ?? (isPreviewStore ? nil : FirestoreSupplyRepository())
         self.permissionService = permissionService
         self.defaults = defaults
         self.isPreviewStore = isPreviewStore
+        let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        self.notificationService = notificationService ?? ((isPreviewStore || isRunningTests) ? nil : InventoryNotificationService.shared)
 
         if isPreviewStore {
             loadFromRepository()
         } else {
             loadActivities()
-            if seedSampleData {
-                loadFromRepository()
-                if supplies.isEmpty && !defaults.bool(forKey: Self.seededKey) {
-                    supplies = SampleData.supplies
-                    defaults.set(true, forKey: Self.seededKey)
-                    persistLocal()
-                }
-            }
         }
     }
 
@@ -82,6 +76,7 @@ final class SupplyStore: ObservableObject {
             }
             activeUser = user
             supplies = []
+            monthlyStats = MonthlyStockStat.emptyBaseline()
             startCloudSync(for: user.uid)
         case .loading:
             break
@@ -89,6 +84,7 @@ final class SupplyStore: ObservableObject {
             stopCloudSync()
             activeUser = nil
             supplies = []
+            monthlyStats = MonthlyStockStat.emptyBaseline()
         }
     }
 
@@ -102,6 +98,7 @@ final class SupplyStore: ObservableObject {
             switch result {
             case .success(let fetched):
                 self.supplies = fetched
+                self.notificationService?.syncScheduledReminders(for: fetched)
             case .failure(let error):
                 self.errorMessage = error.localizedDescription
             }
@@ -152,6 +149,8 @@ final class SupplyStore: ObservableObject {
             resultingQuantity: scopedSupply.quantity
         )
         persistSupply(scopedSupply)
+        notificationService?.evaluateNewSupply(scopedSupply)
+        notificationService?.syncScheduledReminders(for: supplies)
     }
 
     func update(_ supply: Supply) {
@@ -174,11 +173,14 @@ final class SupplyStore: ObservableObject {
         updated.updatedAt = Date()
         supplies[index] = updated
         persistSupply(updated)
+        notificationService?.evaluateStockTransition(previous: existing, updated: updated)
+        notificationService?.syncScheduledReminders(for: supplies)
     }
 
     func adjustStock(for id: UUID, delta: Int) {
         guard delta != 0, let index = supplies.firstIndex(where: { $0.id == id }) else { return }
-        var updated = supplies[index]
+        let previous = supplies[index]
+        var updated = previous
 
         if let activeUser {
             do {
@@ -221,6 +223,8 @@ final class SupplyStore: ObservableObject {
         updated.updatedAt = Date()
         supplies[index] = updated
         persistSupply(updated)
+        notificationService?.evaluateStockTransition(previous: previous, updated: updated)
+        notificationService?.syncScheduledReminders(for: supplies)
     }
 
     func delete(id: UUID) {
@@ -242,6 +246,7 @@ final class SupplyStore: ObservableObject {
             resultingQuantity: 0
         )
         supplies.removeAll { $0.id == id }
+        notificationService?.syncScheduledReminders(for: supplies)
 
         if let cloudSync, activeUser != nil {
             Task {
@@ -259,51 +264,17 @@ final class SupplyStore: ObservableObject {
     func clearActivities() {
         activities.removeAll()
         persistActivities()
+        notificationService?.syncScheduledReminders(for: supplies)
     }
 
-    func resetToSampleCatalog() {
-        let ownerId = activeOwnerUserId ?? ""
-        let seeded = SampleData.supplies.map { item -> Supply in
-            var copy = item
-            copy.ownerUserId = ownerId
-            return copy
-        }
-        supplies = seeded
-        monthlyStats = MonthlyStockSample.baseline
-        activities.removeAll()
-        defaults.set(true, forKey: Self.seededKey)
-        if let cloudSync, !ownerId.isEmpty {
-            Task {
-                for item in seeded {
-                    try? await cloudSync.upsert(item)
-                }
-            }
-        } else {
-            persistLocal()
-        }
-        persistActivities()
+    // MARK: - Excel Exports
+
+    var excelExportDocument: InventoryExcelDocument {
+        InventoryExcelDocument(supplies: supplies)
     }
 
-    // MARK: - CSV Exports
-
-    func inventoryCSV() -> String {
-        var lines = ["Name,Category,SKU,Barcode,Quantity,Min Stock,Unit Price,Total Value,Status,Storage Location"]
-        for item in supplies {
-            let row = [
-                csvEscape(item.name),
-                csvEscape(item.category.rawValue),
-                csvEscape(item.colorCode),
-                csvEscape(item.barcode),
-                "\(item.quantity)",
-                "\(item.minimumStock)",
-                String(format: "%.2f", item.unitPrice),
-                String(format: "%.2f", item.totalValue),
-                csvEscape(item.stockStatus.rawValue),
-                csvEscape(item.storageLocation)
-            ].joined(separator: ",")
-            lines.append(row)
-        }
-        return lines.joined(separator: "\n")
+    func inventoryExcelData() -> Data {
+        ExcelExportService.buildWorkbookData(supplies: supplies)
     }
 
     func restockSummaryText() -> String {
@@ -321,11 +292,6 @@ final class SupplyStore: ObservableObject {
             lines.append("• \(item.name) (\(item.category.rawValue)) — \(item.quantity) left (Min \(item.minimumStock)) → Order +\(suggestedOrder)")
         }
         return lines.joined(separator: "\n")
-    }
-
-    private func csvEscape(_ value: String) -> String {
-        let escaped = value.replacingOccurrences(of: "\"", with: "\"\"")
-        return "\"\(escaped)\""
     }
 
     // MARK: - Activity Persistence
@@ -409,14 +375,15 @@ final class SupplyStore: ObservableObject {
     }
 }
 
+#if DEBUG
 extension SupplyStore {
-    /// Pre-filled in-memory store for previews.
+    /// Pre-filled in-memory store for previews and unit tests.
     static var preview: SupplyStore {
         SupplyStore(
             repository: InMemorySupplyRepository(supplies: SampleData.supplies),
             defaults: UserDefaults(suiteName: "preview") ?? .standard,
-            seedSampleData: false,
             isPreviewStore: true
         )
     }
 }
+#endif

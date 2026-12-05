@@ -15,6 +15,7 @@ final class SupplyListViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var categoryFilter: SupplyCategory?
     @Published var statusFilter: StockStatus?
+    @Published var expiringSoonOnly = false
     @Published var sortOption: SortOption = .recent
     @Published private(set) var filteredSupplies: [Supply] = []
 
@@ -30,14 +31,15 @@ final class SupplyListViewModel: ObservableObject {
             $categoryFilter,
             $statusFilter
         )
-        .combineLatest($sortOption)
-        .map { combined, sort in
+        .combineLatest($sortOption, $expiringSoonOnly)
+        .map { combined, sort, expiringOnly in
             let (supplies, query, category, status) = combined
             return Self.applyFilters(
                 to: supplies,
                 query: query,
                 category: category,
                 status: status,
+                expiringSoonOnly: expiringOnly,
                 sort: sort
             )
         }
@@ -46,13 +48,14 @@ final class SupplyListViewModel: ObservableObject {
     }
 
     var hasActiveFilters: Bool {
-        categoryFilter != nil || statusFilter != nil || !searchText.isEmpty
+        categoryFilter != nil || statusFilter != nil || expiringSoonOnly || !searchText.isEmpty
     }
 
     func clearFilters() {
         searchText = ""
         categoryFilter = nil
         statusFilter = nil
+        expiringSoonOnly = false
     }
 
     func updateStatus(for supply: Supply, to status: StockStatus) {
@@ -75,6 +78,7 @@ final class SupplyListViewModel: ObservableObject {
         query: String,
         category: SupplyCategory?,
         status: StockStatus?,
+        expiringSoonOnly: Bool,
         sort: SortOption
     ) -> [Supply] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,6 +86,7 @@ final class SupplyListViewModel: ObservableObject {
         let filtered = supplies.filter { supply in
             if let category, supply.category != category { return false }
             if let status, supply.stockStatus != status { return false }
+            if expiringSoonOnly, !supply.needsExpirationAttention { return false }
             if !trimmed.isEmpty, !supply.matches(searchQuery: trimmed) { return false }
             return true
         }

@@ -8,6 +8,7 @@ struct Supply: Identifiable, Codable, Hashable {
     var category: SupplyCategory
     var storageLocation: String
     var purchaseDate: Date
+    var expirationDate: Date?
     var brand: String
     var shade: String
     var colorCode: String
@@ -29,7 +30,7 @@ struct Supply: Identifiable, Codable, Hashable {
     var supplyId: String { id.uuidString }
 
     enum CodingKeys: String, CodingKey {
-        case id, ownerUserId, name, category, storageLocation, purchaseDate, brand, shade, colorCode, barcode
+        case id, ownerUserId, name, category, storageLocation, purchaseDate, expirationDate, brand, shade, colorCode, barcode
         case swatchHex, usageNotes, stockStatus, quantity, minimumStock, unitPrice
         case stockInTotal, stockOutTotal, imageAssetName, imageData, createdAt, updatedAt
     }
@@ -41,6 +42,7 @@ struct Supply: Identifiable, Codable, Hashable {
         category: SupplyCategory,
         storageLocation: String,
         purchaseDate: Date = Date(),
+        expirationDate: Date? = nil,
         brand: String = "",
         shade: String = "",
         colorCode: String = "",
@@ -64,6 +66,7 @@ struct Supply: Identifiable, Codable, Hashable {
         self.category = category
         self.storageLocation = storageLocation
         self.purchaseDate = purchaseDate
+        self.expirationDate = expirationDate
         self.brand = brand
         self.shade = shade
         self.colorCode = colorCode
@@ -90,6 +93,7 @@ struct Supply: Identifiable, Codable, Hashable {
         category = try container.decode(SupplyCategory.self, forKey: .category)
         storageLocation = try container.decode(String.self, forKey: .storageLocation)
         purchaseDate = try container.decode(Date.self, forKey: .purchaseDate)
+        expirationDate = try container.decodeIfPresent(Date.self, forKey: .expirationDate)
         brand = try container.decodeIfPresent(String.self, forKey: .brand) ?? ""
         shade = try container.decodeIfPresent(String.self, forKey: .shade) ?? ""
         colorCode = try container.decodeIfPresent(String.self, forKey: .colorCode) ?? ""
@@ -168,5 +172,38 @@ extension Supply {
         [name, shade, brand, colorCode, barcode, category.rawValue].contains {
             $0.localizedCaseInsensitiveContains(query)
         }
+    }
+
+    /// Formatted English summary used when sharing an existing product from inventory.
+    var shareSummaryText: String {
+        var lines: [String] = [
+            "CraftStock Product: \(name)",
+            "Category: \(category.rawValue)"
+        ]
+        if !brand.trimmed.isEmpty {
+            lines.append("Brand: \(brand.trimmed)")
+        }
+        if !shade.trimmed.isEmpty {
+            lines.append("Shade: \(shade.trimmed)")
+        }
+        if !colorCode.trimmed.isEmpty {
+            lines.append("SKU: \(colorCode.trimmed)")
+        }
+        if !barcode.trimmed.isEmpty {
+            lines.append("Barcode: \(barcode.trimmed)")
+        }
+        lines.append("Quantity: \(quantity) pcs (\(stockStatus.rawValue))")
+        lines.append("Unit Price: $\(String(format: "%.2f", unitPrice))")
+        lines.append("Total Value: $\(String(format: "%.2f", totalValue))")
+        if !storageLocation.trimmed.isEmpty {
+            lines.append("Storage Location: \(storageLocation.trimmed)")
+        }
+        if let expirationDate {
+            lines.append("Expires: \(expirationDate.englishFormatted(date: .abbreviated, time: .omitted))")
+        }
+        if !usageNotes.trimmed.isEmpty {
+            lines.append("Notes: \(usageNotes.trimmed)")
+        }
+        return lines.joined(separator: "\n")
     }
 }

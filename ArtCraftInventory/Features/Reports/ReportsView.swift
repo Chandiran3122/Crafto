@@ -50,7 +50,7 @@ struct ReportsView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 108)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
@@ -73,23 +73,32 @@ struct ReportsView: View {
                 .foregroundStyle(Theme.blueAccent)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Theme.lavenderSurface, in: Capsule())
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
+                }
         }
     }
 
     private var exportActionsBar: some View {
         HStack(spacing: 10) {
             ShareLink(
-                item: store.inventoryCSV(),
-                subject: Text("CraftStock Inventory Export (CSV)"),
-                message: Text("CraftStock Inventory Spreadsheet")
+                item: store.excelExportDocument,
+                subject: Text("CraftStock Inventory Export (Excel)"),
+                message: Text("CraftStock Inventory Excel Workbook (.xlsx)"),
+                preview: SharePreview("CraftStock_Inventory.xlsx", icon: Image(systemName: "tablecells.fill"))
             ) {
-                Label("Export CSV", systemImage: "square.and.arrow.up")
+                Label("Export Excel", systemImage: "tablecells.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                    }
+                    .shadow(color: Theme.blueAccent.opacity(0.24), radius: 8, x: 0, y: 4)
             }
 
             ShareLink(
@@ -101,10 +110,10 @@ struct ReportsView: View {
                     .foregroundStyle(Theme.blueAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Theme.blueAccent.opacity(0.25), lineWidth: 1)
+                            .strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
                     }
             }
         }

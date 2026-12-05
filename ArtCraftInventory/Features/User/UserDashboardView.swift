@@ -42,12 +42,15 @@ struct UserDashboardView: View {
                     if !viewModel.alertItems.isEmpty {
                         lowStockAlertsSection
                     }
+                    if !viewModel.expiringItems.isEmpty {
+                        expiringSoonAlertsSection
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 108)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
@@ -89,7 +92,10 @@ struct UserDashboardView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 38, height: 38)
-                        .background(Theme.cardBackground, in: Circle())
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                        }
                         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
@@ -99,7 +105,10 @@ struct UserDashboardView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 38, height: 38)
-                        .background(Theme.cardBackground, in: Circle())
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                        }
                         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
@@ -199,16 +208,25 @@ struct UserDashboardView: View {
             }
 
             if viewModel.recentSupplies.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "paintbrush.pointed")
+                VStack(spacing: 12) {
+                    Image(systemName: "paintbrush.pointed.fill")
                         .font(.title2)
                         .foregroundStyle(Theme.blueAccent)
-                    Text("No Personal Supplies Yet")
+                    Text("No Products Added Yet")
                         .font(.subheadline.weight(.semibold))
-                    Text("Add your paints, brushes, yarns, or craft tools. Your records stay private to your account.")
+                    Text("Add your first craft product to start tracking stock, prices, and shelf locations.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+
+                    Button {
+                        showingAddSupply = true
+                    } label: {
+                        Label("Add Your First Product", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity)
                 .cardStyle()
@@ -269,6 +287,38 @@ struct UserDashboardView: View {
                         }
                         Spacer()
                         StatusBadge(status: supply.stockStatus)
+                    }
+                    .padding(12)
+                    .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var expiringSoonAlertsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Shelf-Life Alerts")
+                .font(.headline)
+
+            ForEach(viewModel.expiringItems.prefix(4)) { supply in
+                NavigationLink(value: supply) {
+                    HStack(spacing: 12) {
+                        ProductThumbnailView(supply: supply, size: 42)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(supply.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            if let status = supply.expirationStatus() {
+                                Text(status.detailLabel)
+                                    .font(.caption)
+                                    .foregroundStyle(status.tint)
+                            }
+                        }
+                        Spacer()
+                        if let badge = ExpirationBadge(supply: supply) {
+                            badge
+                        }
                     }
                     .padding(12)
                     .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

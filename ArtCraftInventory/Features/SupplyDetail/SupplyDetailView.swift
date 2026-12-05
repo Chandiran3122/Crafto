@@ -22,12 +22,34 @@ struct SupplyDetailView: View {
                 ContentUnavailableView("Supply Removed", systemImage: "trash")
             }
         }
-        .background(Theme.screenBackground)
+        .glassScreenBackground()
         .navigationTitle("Product Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let supply = viewModel.supply {
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(
+                        item: supply.shareSummaryText,
+                        subject: Text(supply.name),
+                        preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+                    ) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share Product")
+                }
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    if let supply = viewModel.supply {
+                        ShareLink(
+                            item: supply.shareSummaryText,
+                            subject: Text(supply.name),
+                            preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+                        ) {
+                            Label("Share Product", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     Button {
                         isShowingLabelSheet = true
                     } label: {
@@ -99,6 +121,7 @@ struct SupplyDetailView: View {
                 stockCard(for: supply)
                 infoCard(for: supply)
                 labelCard(for: supply)
+                shareProductCard(for: supply)
                 notesCard(for: supply)
 
                 Text("Added \(supply.createdAt.englishFormatted(date: .abbreviated, time: .omitted)) · Updated \(supply.updatedAt.englishFormatted(date: .abbreviated, time: .shortened))")
@@ -135,6 +158,9 @@ struct SupplyDetailView: View {
                     .foregroundStyle(supply.category.tint)
                 HStack(spacing: 8) {
                     StatusBadge(status: supply.stockStatus)
+                    if let expiryBadge = ExpirationBadge(supply: supply) {
+                        expiryBadge
+                    }
                     if supply.stockOutTotal > 0 {
                         Text("\(supply.stockOutTotal) sold")
                             .font(.caption.weight(.semibold))
@@ -229,6 +255,20 @@ struct SupplyDetailView: View {
                 title: "Purchased",
                 value: supply.purchaseDate.englishFormatted(date: .abbreviated, time: .omitted)
             )
+            if let expirationDate = supply.expirationDate {
+                Divider()
+                DetailRow(
+                    systemImage: "hourglass",
+                    title: "Expires",
+                    value: expirationDate.englishFormatted(date: .abbreviated, time: .omitted)
+                )
+                if let badge = ExpirationBadge(supply: supply, compact: false, showWhenFresh: true) {
+                    HStack {
+                        badge
+                        Spacer()
+                    }
+                }
+            }
         }
         .cardStyle()
     }
@@ -271,6 +311,40 @@ struct SupplyDetailView: View {
                     Text("Tap to preview, copy, or share printable tag")
                         .font(.caption)
                         .foregroundStyle(Theme.blueAccent)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .cardStyle()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func shareProductCard(for supply: Supply) -> some View {
+        ShareLink(
+            item: supply.shareSummaryText,
+            subject: Text(supply.name),
+            preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+        ) {
+            HStack(spacing: 14) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.blueAccent)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Share Product Details")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    Text("Send stock count, SKU, pricing, and location via Messages, Mail, or AirDrop")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
                 }
 
                 Spacer()

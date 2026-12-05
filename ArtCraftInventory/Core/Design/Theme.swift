@@ -34,16 +34,39 @@ enum Theme {
 
     static let cardBackground = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.13, green: 0.13, blue: 0.18, alpha: 1)
-            : UIColor.white
+            ? UIColor(red: 0.13, green: 0.13, blue: 0.18, alpha: 0.72)
+            : UIColor(white: 1.0, alpha: 0.72)
     })
+
+    static let glassTint = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.16, green: 0.16, blue: 0.24, alpha: 0.36)
+            : UIColor(white: 1.0, alpha: 0.42)
+    })
+
+    static let glassInputFill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.07)
+            : UIColor(white: 1.0, alpha: 0.56)
+    })
+
+    static func glassBorderGradient(highlight: Color? = nil) -> LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(highlight == nil ? 0.68 : 0.72),
+                (highlight ?? primary).opacity(highlight == nil ? 0.14 : 0.34)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
     static let lavenderSurface = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.19, green: 0.18, blue: 0.28, alpha: 1)
-            : UIColor(red: 0.935, green: 0.925, blue: 0.992, alpha: 1)
+            ? UIColor(red: 0.19, green: 0.18, blue: 0.28, alpha: 0.78)
+            : UIColor(red: 0.935, green: 0.925, blue: 0.992, alpha: 0.78)
     })
 
-    static let cardShadow = Color(red: 0.28, green: 0.24, blue: 0.56).opacity(0.08)
+    static let cardShadow = Color(red: 0.22, green: 0.20, blue: 0.48).opacity(0.10)
     static let cornerRadius: CGFloat = 20
 }

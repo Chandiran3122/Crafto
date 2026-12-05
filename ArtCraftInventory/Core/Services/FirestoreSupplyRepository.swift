@@ -31,6 +31,11 @@ enum FirestoreSupplyMapper {
         if let imageAssetName = supply.imageAssetName {
             payload["imageAssetName"] = imageAssetName
         }
+        if let expirationDate = supply.expirationDate {
+            payload["expirationDate"] = Timestamp(date: expirationDate)
+        } else {
+            payload["expirationDate"] = FieldValue.delete()
+        }
         if let imageData = supply.imageData, imageData.count <= 700_000 {
             payload["imageBase64"] = imageData.base64EncodedString()
         } else {
@@ -51,6 +56,7 @@ enum FirestoreSupplyMapper {
 
         let storageLocation = data["storageLocation"] as? String ?? ""
         let purchaseDate = (data["purchaseDate"] as? Timestamp)?.dateValue() ?? Date()
+        let expirationDate = (data["expirationDate"] as? Timestamp)?.dateValue()
         let brand = data["brand"] as? String ?? ""
         let shade = data["shade"] as? String ?? ""
         let colorCode = data["colorCode"] as? String ?? ""
@@ -80,6 +86,7 @@ enum FirestoreSupplyMapper {
             category: category,
             storageLocation: storageLocation,
             purchaseDate: purchaseDate,
+            expirationDate: expirationDate,
             brand: brand,
             shade: shade,
             colorCode: colorCode,

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit
+import UserNotifications
 @testable import ArtCraftInventory
 
 // MARK: - Test Doubles
@@ -894,5 +895,214 @@ struct ArtCraftInventoryRBACTests {
         let sentEmail = try await settingsViewModel.sendPasswordResetEmail()
         #expect(sentEmail == "artist@gmail.com")
         #expect(authService.sentPasswordResetEmails == ["artist@gmail.com", "artist@gmail.com"])
+    }
+
+    @Test("Expiration status classification, Codable compatibility, and list/dashboard filtering")
+    func expirationTrackingAndFiltering() throws {
+        let now = Date()
+        let calendar = Calendar.current
+        let expiredDate = calendar.date(byAdding: .day, value: -3, to: now)!
+        let soonDate = calendar.date(byAdding: .day, value: 10, to: now)!
+        let freshDate = calendar.date(byAdding: .day, value: 90, to: now)!
+
+        let expiredSupply = Supply(name: "Old Resin", category: .decoration, storageLocation: "Shelf A1", expirationDate: expiredDate)
+        let soonSupply = Supply(name: "Heavy Acrylic", category: .painting, storageLocation: "Shelf B1", expirationDate: soonDate)
+        let freshSupply = Supply(name: "Fresh Glue", category: .tools, storageLocation: "Drawer C1", expirationDate: freshDate)
+        let undatedSupply = Supply(name: "Watercolor Brushes", category: .painting, storageLocation: "Bin D1")
+
+        #expect(expiredSupply.isExpired)
+        #expect(expiredSupply.needsExpirationAttention)
+        #expect(soonSupply.isExpiringSoon)
+        #expect(soonSupply.needsExpirationAttention)
+        #expect(!freshSupply.needsExpirationAttention)
+        #expect(undatedSupply.expirationStatus() == nil)
+
+        // Codable round-trip preserves optional expirationDate
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let encoded = try encoder.encode([soonSupply, undatedSupply])
+        let decoded = try decoder.decode([Supply].self, from: encoded)
+        #expect(decoded[0].expirationDate != nil)
+        #expect(decoded[1].expirationDate == nil)
+
+        let store = SupplyStore(
+            repository: InMemorySupplyRepository(supplies: [expiredSupply, soonSupply, freshSupply, undatedSupply]),
+            cloudSync: nil,
+            defaults: UserDefaults(suiteName: "expiry-filter-\(UUID().uuidString)")!,
+            isPreviewStore: true
+        )
+        let dashboard = DashboardViewModel(store: store)
+        #expect(dashboard.expiringItems.map { $0.id } == [expiredSupply.id, soonSupply.id])
+
+        let listVM = SupplyListViewModel(store: store)
+        #expect(listVM.filteredSupplies.count == 4)
+        listVM.expiringSoonOnly = true
+        #expect(listVM.filteredSupplies.count == 2)
+    }
+
+    @Test("Local notification service schedules low-stock alerts, morning restock digests, and expiration reminders")
+    func localNotificationSchedulingForLowStockDigestAndExpiration() async throws {
+        final class MockNotificationScheduler: NotificationCenterScheduling {
+            var status: UNAuthorizationStatus = .authorized
+            var addedRequests: [UNNotificationRequest] = []
+            var removedIdentifiers: [String] = []
+
+            func currentAuthorizationStatus() async -> UNAuthorizationStatus { status }
+            func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { true }
+            func add(_ request: UNNotificationRequest) async throws {
+                addedRequests.removeAll { $0.identifier == request.identifier }
+                addedRequests.append(request)
+            }
+            func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+                removedIdentifiers.append(contentsOf: identifiers)
+                addedRequests.removeAll { identifiers.contains($0.identifier) }
+            }
+            func pendingNotificationIdentifiers() async -> [String] {
+                addedRequests.map(\.identifier)
+            }
+        }
+
+        let suiteName = "notif-test-\(UUID().uuidString)"
+        let testDefaults = UserDefaults(suiteName: suiteName)!
+        let scheduler = MockNotificationScheduler()
+        let service = InventoryNotificationService(
+            scheduler: scheduler,
+            defaults: testDefaults,
+            registerAsDelegate: false
+        )
+        service.restockDigestFrequency = .daily
+        service.digestHour = 8
+        service.digestMinute = 30
+
+        let futureExpiry = Calendar.current.date(byAdding: .day, value: 20, to: Date())!
+        let acrylic = Supply(
+            name: "Cadmium Red Acrylic",
+            category: .painting,
+            storageLocation: "Rack 1",
+            expirationDate: futureExpiry,
+            stockStatus: .inStock,
+            quantity: 9,
+            minimumStock: 8
+        )
+        let store = SupplyStore(
+            repository: InMemorySupplyRepository(),
+            cloudSync: nil,
+            defaults: testDefaults,
+            isPreviewStore: false,
+            notificationService: service
+        )
+        store.add(acrylic)
+
+        // Dropping stock from 9 to 8 (<= minimumStock) triggers low-stock local notification
+        store.adjustStock(for: acrylic.id, delta: -1)
+        try await Task.sleep(for: .milliseconds(150))
+
+        let lowStockReq = scheduler.addedRequests.first {
+            $0.identifier == "\(InventoryNotificationService.IdentifierPrefix.lowStock)\(acrylic.supplyId)"
+        }
+        #expect(lowStockReq != nil)
+        #expect(lowStockReq?.content.title == "Low Stock Alert")
+
+        // Sync scheduled reminders generates daily morning digest + 7d and day-of expiry requests
+        await service.performReminderSync(for: store.supplies)
+        let digestReq = scheduler.addedRequests.first {
+            $0.identifier == InventoryNotificationService.IdentifierPrefix.digest
+        }
+        #expect(digestReq != nil)
+        #expect(digestReq?.content.title == "Morning Restock Digest")
+        if let calTrigger = digestReq?.trigger as? UNCalendarNotificationTrigger {
+            #expect(calTrigger.dateComponents.hour == 8)
+            #expect(calTrigger.dateComponents.minute == 30)
+            #expect(calTrigger.repeats == true)
+        } else {
+            Issue.record("Expected UNCalendarNotificationTrigger for morning digest")
+        }
+
+        let expiry7dReq = scheduler.addedRequests.first {
+            $0.identifier == "\(InventoryNotificationService.IdentifierPrefix.expiration)7d.\(acrylic.supplyId)"
+        }
+        let expiryDayReq = scheduler.addedRequests.first {
+            $0.identifier == "\(InventoryNotificationService.IdentifierPrefix.expiration)day.\(acrylic.supplyId)"
+        }
+        #expect(expiry7dReq != nil)
+        #expect(expiryDayReq != nil)
+
+        // Switching to weekly updates digest trigger to Monday morning
+        service.restockDigestFrequency = .weekly
+        await service.performReminderSync(for: store.supplies)
+        let weeklyReq = scheduler.addedRequests.first {
+            $0.identifier == InventoryNotificationService.IdentifierPrefix.digest
+        }
+        #expect(weeklyReq?.content.title == "Weekly Restock & Shelf-Life Digest")
+        if let weeklyTrigger = weeklyReq?.trigger as? UNCalendarNotificationTrigger {
+            #expect(weeklyTrigger.dateComponents.weekday == 2)
+        } else {
+            Issue.record("Expected weekly UNCalendarNotificationTrigger")
+        }
+    }
+
+    @Test("New user store starts empty with zeroed monthly baseline and supports product sharing and Excel export")
+    func productionEmptyStateSharingAndExcelExport() throws {
+        let store = SupplyStore(
+            repository: InMemorySupplyRepository(),
+            cloudSync: nil,
+            defaults: UserDefaults(suiteName: "prod-empty-\(UUID().uuidString)")!,
+            isPreviewStore: false
+        )
+
+        #expect(store.supplies.isEmpty)
+        #expect(store.monthlyStats.count == 6)
+        #expect(store.monthlyStats.allSatisfy { $0.stockIn == 0 && $0.stockOut == 0 })
+
+        let paint = Supply(
+            name: "Cobalt & Ultramarine Paint",
+            category: .painting,
+            storageLocation: "Studio Rack B2",
+            brand: "Winsor & Newton",
+            shade: "Tube 60ml",
+            colorCode: "CU-060",
+            barcode: "8901234567890",
+            usageNotes: "Keep <25C & capped tightly",
+            stockStatus: .inStock,
+            quantity: 5,
+            minimumStock: 2,
+            unitPrice: 14.50
+        )
+        store.add(paint)
+
+        #expect(store.supplies.count == 1)
+        #expect(store.monthlyStats.last?.stockIn == 5)
+
+        let shareText = paint.shareSummaryText
+        #expect(shareText.contains("CraftStock Product: Cobalt & Ultramarine Paint"))
+        #expect(shareText.contains("Quantity: 5 pcs"))
+        #expect(shareText.contains("Studio Rack B2"))
+        #expect(shareText.contains("SKU: CU-060"))
+
+        let xlsxData = store.inventoryExcelData()
+        // PKZIP signature ("PK\u{03}\u{04}")
+        #expect(xlsxData.starts(with: [0x50, 0x4B, 0x03, 0x04]))
+        let utf8Archive = String(decoding: xlsxData, as: UTF8.self)
+        #expect(utf8Archive.contains("xl/workbook.xml"))
+        #expect(utf8Archive.contains("xl/worksheets/sheet1.xml"))
+        #expect(utf8Archive.contains("xl/worksheets/sheet2.xml"))
+        #expect(utf8Archive.contains("Cobalt &amp; Ultramarine Paint"))
+        #expect(utf8Archive.contains("Keep &lt;25C &amp; capped tightly"))
+
+        let fileURL = try ExcelExportService.writeWorkbookFile(supplies: store.supplies)
+        #expect(fileURL.pathExtension == "xlsx")
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
+    }
+
+    @Test("NetworkMonitor updates connectivity state cleanly")
+    func networkMonitorStateChanges() {
+        let monitor = NetworkMonitor(startMonitoring: false)
+        #expect(monitor.isConnected == true)
+        monitor.setConnectedForTesting(false)
+        #expect(monitor.isConnected == false)
+        monitor.setConnectedForTesting(true)
+        #expect(monitor.isConnected == true)
     }
 }

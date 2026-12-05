@@ -49,5 +49,6 @@ final class UserDashboardViewModel: ObservableObject {
     var outOfStockCount: Int { metrics.outOfStockCount }
     var recentSupplies: [Supply] { metrics.recentItems }
     var alertItems: [Supply] { metrics.alertItems }
+    var expiringItems: [Supply] { metrics.expiringItems }
     var topSoldProduct: TopSoldProductMetric? { metrics.topSoldProduct }
 }

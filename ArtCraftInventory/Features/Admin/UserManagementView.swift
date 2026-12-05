@@ -65,7 +65,7 @@ struct UserManagementView: View {
                 }
                 .scrollContentBackground(.hidden)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .navigationTitle("User Management")
             .searchable(text: $viewModel.searchText, prompt: "Search name, email, or role")
             .safeAreaInset(edge: .bottom) {

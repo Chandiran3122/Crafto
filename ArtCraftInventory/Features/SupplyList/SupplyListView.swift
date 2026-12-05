@@ -36,7 +36,7 @@ struct SupplyListView: View {
                     supplyList
                 }
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
@@ -102,7 +102,10 @@ struct SupplyListView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Theme.blueAccent)
                         .frame(width: 40, height: 40)
-                        .background(Theme.cardBackground, in: Circle())
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                        }
                         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
                 }
                 .accessibilityLabel("Scan Barcode or QR Code")
@@ -131,6 +134,17 @@ struct SupplyListView: View {
                         }
                     }
 
+                    Divider()
+
+                    Button {
+                        viewModel.expiringSoonOnly.toggle()
+                    } label: {
+                        Label(
+                            "Expiring Soon / Expired",
+                            systemImage: viewModel.expiringSoonOnly ? "checkmark" : "clock.badge.exclamationmark"
+                        )
+                    }
+
                     if viewModel.hasActiveFilters {
                         Divider()
                         Button("Reset Filters", role: .destructive) {
@@ -140,9 +154,12 @@ struct SupplyListView: View {
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease.circle")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(viewModel.statusFilter == nil ? Color.primary : Theme.blueAccent)
+                        .foregroundStyle((viewModel.statusFilter == nil && !viewModel.expiringSoonOnly) ? Color.primary : Theme.blueAccent)
                         .frame(width: 40, height: 40)
-                        .background(Theme.cardBackground, in: Circle())
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                        }
                         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
                 }
 
@@ -186,10 +203,15 @@ struct SupplyListView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 15, style: .continuous).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Theme.glassTint)
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(Theme.primary.opacity(0.08), lineWidth: 1)
+                .strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
         }
         .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
         .padding(.horizontal, 16)
@@ -247,6 +269,27 @@ struct SupplyListView: View {
                 .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+                .contextMenu {
+                    ShareLink(
+                        item: supply.shareSummaryText,
+                        subject: Text(supply.name),
+                        preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+                    ) {
+                        Label("Share Product", systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        store.adjustStock(for: supply.id, delta: 5)
+                    } label: {
+                        Label("Quick Restock (+5)", systemImage: "plus.circle")
+                    }
+
+                    Button(role: .destructive) {
+                        supplyPendingDeletion = supply
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     Button {
                         store.adjustStock(for: supply.id, delta: 5)
@@ -291,7 +334,10 @@ struct SupplyListView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No Matching Products", systemImage: "tray")
+            Label(
+                viewModel.hasActiveFilters ? "No Matching Products" : "No Products Yet",
+                systemImage: viewModel.hasActiveFilters ? "tray" : "paintbrush.pointed.fill"
+            )
         } description: {
             Text(viewModel.hasActiveFilters
                  ? "Try clearing your search or category filter."

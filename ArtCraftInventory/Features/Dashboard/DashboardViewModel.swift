@@ -12,6 +12,7 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var monthlyStats: [MonthlyStockStat] = []
     @Published private(set) var lowStockProducts: [Supply] = []
     @Published private(set) var alertItems: [Supply] = []
+    @Published private(set) var expiringItems: [Supply] = []
     @Published private(set) var recentItems: [Supply] = []
     @Published private(set) var topSoldProduct: TopSoldProductMetric?
 
@@ -52,6 +53,10 @@ final class DashboardViewModel: ObservableObject {
         alertItems = supplies
             .filter { $0.stockStatus != .inStock }
             .sorted { $0.stockStatus.severity > $1.stockStatus.severity }
+
+        expiringItems = supplies
+            .filter { $0.needsExpirationAttention }
+            .sorted { ($0.expirationDate ?? .distantFuture) < ($1.expirationDate ?? .distantFuture) }
 
         recentItems = Array(
             supplies.sorted { $0.createdAt > $1.createdAt }.prefix(4)

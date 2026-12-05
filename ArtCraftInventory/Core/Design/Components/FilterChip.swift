@@ -20,15 +20,20 @@ struct FilterChip: View {
             .padding(.vertical, 9)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .background {
-                Capsule().fill(
-                    isSelected
-                        ? AnyShapeStyle(Theme.primaryGradient)
-                        : AnyShapeStyle(Theme.cardBackground)
-                )
+                if isSelected {
+                    Capsule().fill(Theme.primaryGradient)
+                } else {
+                    ZStack {
+                        Capsule().fill(.ultraThinMaterial)
+                        Capsule().fill(Theme.glassTint)
+                    }
+                }
             }
             .overlay {
                 Capsule().strokeBorder(
-                    Theme.primary.opacity(isSelected ? 0 : 0.10),
+                    isSelected
+                        ? AnyShapeStyle(Color.white.opacity(0.35))
+                        : AnyShapeStyle(Theme.glassBorderGradient()),
                     lineWidth: 1
                 )
             }

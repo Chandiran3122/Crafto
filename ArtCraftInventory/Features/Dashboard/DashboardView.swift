@@ -55,7 +55,7 @@ struct DashboardView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 108)
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
@@ -104,7 +104,10 @@ struct DashboardView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .frame(width: 38, height: 38)
-                            .background(Theme.cardBackground, in: Circle())
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay {
+                                Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                            }
                             .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
 
                         if !viewModel.alertItems.isEmpty {
@@ -131,7 +134,10 @@ struct DashboardView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 38, height: 38)
-                .background(Theme.cardBackground, in: Circle())
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+                }
                 .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
         }
         .buttonStyle(.plain)

@@ -158,6 +158,23 @@ struct SupplyFormView: View {
                 in: ...Date(),
                 displayedComponents: .date
             )
+
+            Divider()
+
+            Toggle("Track Expiration / Shelf-Life", isOn: $viewModel.hasExpirationDate)
+                .font(.subheadline)
+
+            if viewModel.hasExpirationDate {
+                DatePicker(
+                    "Expiration date",
+                    selection: $viewModel.expirationDate,
+                    displayedComponents: .date
+                )
+
+                Text("Useful for acrylics, resins, glues, mediums, and clays.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

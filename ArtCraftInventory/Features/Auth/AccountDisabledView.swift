@@ -6,7 +6,7 @@ struct AccountDisabledView: View {
 
     var body: some View {
         ZStack {
-            Theme.screenBackground.ignoresSafeArea()
+            GlassBackdropView()
 
             VStack(spacing: 22) {
                 Spacer()

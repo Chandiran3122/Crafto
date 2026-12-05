@@ -110,7 +110,7 @@ struct ActivityLogsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
             .navigationTitle("Activity Logs")
             .searchable(text: $viewModel.searchText, prompt: "Search action, actor, or target")
             .safeAreaInset(edge: .bottom) {

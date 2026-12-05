@@ -1,6 +1,7 @@
 import Foundation
 
-/// Realistic CraftStock seed catalog matching all product categories and stock scenarios.
+#if DEBUG
+/// Preview & debug test fixtures only; excluded from production builds.
 enum SampleData {
     static let supplies: [Supply] = [
         make(
@@ -248,3 +249,4 @@ enum SampleData {
         )
     }
 }
+#endif

@@ -4,21 +4,23 @@ struct CardModifier: ViewModifier {
     var highlightColor: Color?
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Theme.cardBackground,
-                in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        (highlightColor ?? Theme.primary).opacity(highlightColor == nil ? 0.06 : 0.28),
-                        lineWidth: highlightColor == nil ? 1 : 1.25
-                    )
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Theme.glassTint)
+                }
             }
-            .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 5)
+            .overlay {
+                shape.strokeBorder(
+                    Theme.glassBorderGradient(highlight: highlightColor),
+                    lineWidth: highlightColor == nil ? 1 : 1.35
+                )
+            }
+            .shadow(color: Theme.cardShadow, radius: 14, x: 0, y: 6)
     }
 }
 

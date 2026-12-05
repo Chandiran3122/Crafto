@@ -67,15 +67,17 @@ struct FloatingTabBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
-        .background(
-            Theme.cardBackground.opacity(0.96),
-            in: Capsule()
-        )
+        .background {
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Theme.glassTint)
+            }
+        }
         .overlay {
             Capsule()
-                .strokeBorder(Theme.primary.opacity(0.10), lineWidth: 1)
+                .strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
         }
-        .shadow(color: Color(red: 0.16, green: 0.14, blue: 0.38).opacity(0.14), radius: 18, x: 0, y: 8)
+        .shadow(color: Color(red: 0.16, green: 0.14, blue: 0.38).opacity(0.16), radius: 20, x: 0, y: 9)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
     }
