@@ -374,4 +374,84 @@ struct Tier3PlatformEnterpriseTests {
         #expect(dashboardVM.expiringSoonCount == 1)
         #expect(abs(dashboardVM.totalInventoryValue - 117.50) < 0.01)
     }
+
+    @MainActor
+    @Test("GlobalInventoryViewModel groups stocked products user-wise and filters per user")
+    func globalInventoryGroupsProductsByUserAndFiltersPerUser() async {
+        let adminService = Tier3MockAdminService()
+        let userManager = Tier3MockUserManager()
+
+        let maya = AppUser(
+            uid: "user-maya",
+            fullName: "Maya Lin",
+            email: "maya@studio.app",
+            role: .user,
+            accountStatus: .active
+        )
+        let arjun = AppUser(
+            uid: "user-arjun",
+            fullName: "Arjun Patel",
+            email: "arjun@studio.app",
+            role: .user,
+            accountStatus: .active
+        )
+        userManager.users = [maya, arjun]
+
+        adminService.supplies = [
+            Supply(
+                ownerUserId: "user-maya",
+                name: "Cold Press Block",
+                category: .paper,
+                storageLocation: "Bin D2",
+                quantity: 5,
+                minimumStock: 8,
+                unitPrice: 10
+            ),
+            Supply(
+                ownerUserId: "user-maya",
+                name: "Round Sable Brush",
+                category: .tools,
+                storageLocation: "Drawer B1",
+                quantity: 12,
+                minimumStock: 4,
+                unitPrice: 15
+            ),
+            Supply(
+                ownerUserId: "user-arjun",
+                name: "Milk Paper",
+                category: .paper,
+                storageLocation: "Shelf A1",
+                quantity: 10,
+                minimumStock: 3,
+                unitPrice: 6
+            )
+        ]
+
+        let globalVM = GlobalInventoryViewModel(
+            sessionManager: .preview(role: .admin),
+            adminService: adminService,
+            userService: userManager
+        )
+        await globalVM.loadAllSupplies()
+
+        let groups = globalVM.userInventoryGroups
+        #expect(groups.count == 2)
+        #expect(groups[0].displayName == "Arjun Patel")
+        #expect(groups[0].itemsCount == 1)
+        #expect(groups[0].totalUnits == 10)
+        #expect(groups[0].alertCount == 0)
+
+        #expect(groups[1].displayName == "Maya Lin")
+        #expect(groups[1].itemsCount == 2)
+        #expect(groups[1].totalUnits == 17)
+        #expect(groups[1].alertCount == 1)
+
+        let mayaLowStock = globalVM.supplies(for: "user-maya", status: .lowStock)
+        #expect(mayaLowStock.count == 1)
+        #expect(mayaLowStock.first?.name == "Cold Press Block")
+
+        let mayaSearch = globalVM.supplies(for: "user-maya", searchQuery: "Brush")
+        #expect(mayaSearch.count == 1)
+        #expect(mayaSearch.first?.name == "Round Sable Brush")
+    }
 }
