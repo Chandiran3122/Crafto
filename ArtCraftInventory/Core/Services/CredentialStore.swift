@@ -114,7 +114,7 @@ final class CredentialStore: CredentialStoring {
         _ = try registerAccount(
             fullName: username.trimmed,
             email: "\(username.trimmed.lowercased())@craftstock.local",
-            studioName: "CraftStock Studio",
+            studioName: "Crafto Studio",
             role: "Studio Owner",
             username: username,
             password: password
@@ -135,7 +135,7 @@ final class CredentialStore: CredentialStoring {
             throw CredentialStoreError.usernameAlreadyExists
         }
 
-        let cleanStudio = studioName.trimmed.isEmpty ? "CraftStock Studio" : studioName.trimmed
+        let cleanStudio = studioName.trimmed.isEmpty ? "Crafto Studio" : studioName.trimmed
         let cleanRole = role.trimmed.isEmpty ? "Studio Owner" : role.trimmed
         let account = UserAccount(
             id: UUID(),
@@ -197,7 +197,7 @@ final class CredentialStore: CredentialStoring {
         }
         records[index].account.fullName = fullName.trimmed
         records[index].account.email = email.trimmed.lowercased()
-        records[index].account.studioName = studioName.trimmed.isEmpty ? "CraftStock Studio" : studioName.trimmed
+        records[index].account.studioName = studioName.trimmed.isEmpty ? "Crafto Studio" : studioName.trimmed
         records[index].account.role = role.trimmed.isEmpty ? "Studio Owner" : role.trimmed
         try saveRecords(records)
         return records[index].account
@@ -267,7 +267,7 @@ final class CredentialStore: CredentialStoring {
             fullName: legacy.username,
             username: legacy.username,
             email: "\(legacy.username.lowercased())@craftstock.local",
-            studioName: "CraftStock Studio",
+            studioName: "Crafto Studio",
             role: "Studio Owner",
             createdAt: Date()
         )

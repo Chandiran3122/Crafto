@@ -39,6 +39,10 @@ final class SessionManager: ObservableObject {
         authService.hasPasswordProvider
     }
 
+    var signInMethodLabel: String {
+        authService.signInMethodLabel
+    }
+
     init(
         authService: AuthenticationServicing? = nil,
         userService: UserManaging? = nil,
@@ -195,6 +199,14 @@ final class SessionManager: ObservableObject {
         authState = .authenticated(updated)
     }
 
+    func updateOwnProfileImage(_ imageData: Data?) async throws {
+        let user = try permissionService.requireActiveUser(currentUser)
+        try await userService.updateOwnProfileImage(uid: user.uid, imageData: imageData)
+        var updated = user
+        updated.profileImageData = imageData
+        authState = .authenticated(updated)
+    }
+
     func updatePassword(currentPassword: String, newPassword: String) async throws {
         _ = try permissionService.requireActiveUser(currentUser)
         try await authService.updatePassword(currentPassword: currentPassword, newPassword: newPassword)
@@ -239,7 +251,7 @@ final class SessionManager: ObservableObject {
 
     func unlockWithBiometrics() async -> Bool {
         do {
-            try await biometrics.authenticate(reason: "Unlock CraftStock session")
+            try await biometrics.authenticate(reason: "Unlock Crafto session")
             isPrivacyLocked = false
             return true
         } catch {
@@ -267,7 +279,7 @@ final class SessionManager: ObservableObject {
                     email: role == .admin ? "admin@craftstock.app" : "maya@craftstock.app",
                     role: role,
                     accountStatus: .active,
-                    studioName: "CraftStock Studio"
+                    studioName: "Crafto Studio"
                 )
             )
         )

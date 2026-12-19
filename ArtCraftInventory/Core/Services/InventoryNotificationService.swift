@@ -275,7 +275,7 @@ final class InventoryNotificationService: NSObject, ObservableObject {
         guard granted else { return false }
 
         let content = UNMutableNotificationContent()
-        content.title = "CraftStock Alerts Active"
+        content.title = "Crafto Alerts Active"
         content.body = "You will receive low-stock alerts, morning restock digests, and shelf-life reminders here."
         content.sound = .default
 

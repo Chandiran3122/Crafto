@@ -4,6 +4,7 @@ struct StockManagementView: View {
     @ObservedObject var store: SupplyStore
     @StateObject private var viewModel: StockManagementViewModel
     @State private var showingScannerSheet = false
+    @State private var showingStockAuditSheet = false
 
     init(store: SupplyStore) {
         self.store = store
@@ -14,49 +15,115 @@ struct StockManagementView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    headerBar
                     warehouseSummaryCard
+                    studioWorkflowSection
                     categoryCapacitySection
                     quickOperationsSection
                     recentActivitySection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 108)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .glassScreenBackground()
-            .toolbar(.hidden, for: .navigationBar)
+            .liquidGlassScrollEdge()
+            .navigationTitle("Stock")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "building.2.fill")
+                            .font(.caption.weight(.semibold))
+                        Text("\(viewModel.overallCapacityPercentage)% Full")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(Theme.purpleAccent)
+                    .padding(.horizontal, 6)
+                }
+
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingScannerSheet = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .accessibilityLabel("Scan Barcode or QR Code")
+                }
+            }
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
             }
             .sheet(isPresented: $showingScannerSheet) {
                 BarcodeScannerSheet(store: store)
             }
+            .sheet(isPresented: $showingStockAuditSheet) {
+                StockAuditView(store: store)
+            }
         }
     }
 
-    // MARK: - Header
+    // MARK: - Studio Workflows (Project Kits & Color Palette Lab)
 
-    private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Stock Management")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                Text("Warehouse capacity & stock movements")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private var studioWorkflowSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Studio Workflows")
+                .font(.headline)
+
+            HStack(spacing: 12) {
+                NavigationLink {
+                    ProjectKitsView(store: store)
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "tray.full.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.blueAccent)
+                            Spacer()
+                            Text("\(store.projectKits.count)")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(Theme.blueAccent)
+                        }
+                        Text("Project Kits")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.primary)
+                        Text("Craft & deduct recipes")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardStyle()
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink {
+                    ColorPaletteLabView(store: store)
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "paintpalette.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.purpleAccent)
+                            Spacer()
+                            Text("\(store.colorRecipes.count)")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(Theme.purpleAccent)
+                        }
+                        Text("Palette Lab")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.primary)
+                        Text("Custom pigment ratios")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardStyle()
+                }
+                .buttonStyle(.plain)
             }
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: "building.2.fill")
-                    .foregroundStyle(Theme.purpleAccent)
-                Text("\(viewModel.overallCapacityPercentage)% Full")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.purpleAccent)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Theme.lavenderSurface, in: Capsule())
         }
     }
 
@@ -214,14 +281,23 @@ struct StockManagementView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    showingStockAuditSheet = true
+                } label: {
+                    Label("Shelf Audit", systemImage: "checklist")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.purpleAccent)
+                        .liquidGlassNavigationPill()
+                }
+                .buttonStyle(.plain)
+                .disabled(store.supplies.isEmpty)
+
+                Button {
                     showingScannerSheet = true
                 } label: {
                     Label("Scan Restock", systemImage: "qrcode.viewfinder")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.blueAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Theme.lavenderSurface, in: Capsule())
+                        .liquidGlassNavigationPill()
                 }
                 .buttonStyle(.plain)
             }
@@ -247,31 +323,34 @@ struct StockManagementView: View {
 
                         Spacer()
 
-                        HStack(spacing: 8) {
-                            Button {
-                                store.adjustStock(for: supply.id, delta: -1)
-                            } label: {
-                                Image(systemName: "minus")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(supply.quantity > 0 ? Color.primary : Color.secondary.opacity(0.4))
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(supply.quantity <= 0)
-                            .accessibilityLabel("Stock out 1 \(supply.name)")
+                        LiquidGlassContainerView(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    store.adjustStock(for: supply.id, delta: -1)
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(supply.quantity > 0 ? Color.primary : Color.secondary.opacity(0.4))
+                                        .frame(width: 30, height: 30)
+                                        .liquidGlassRoundedRect(cornerRadius: 9, interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(supply.quantity <= 0)
+                                .accessibilityLabel("Stock out 1 \(supply.name)")
 
-                            Button {
-                                store.adjustStock(for: supply.id, delta: 1)
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.blueAccent, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                Button {
+                                    store.adjustStock(for: supply.id, delta: 1)
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(Theme.blueAccent, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                        .liquidGlassRoundedRect(cornerRadius: 9, tint: Theme.blueAccent, interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Stock in 1 \(supply.name)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Stock in 1 \(supply.name)")
                         }
                     }
                     .padding(12)

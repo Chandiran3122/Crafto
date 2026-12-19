@@ -4,6 +4,7 @@ struct AuthView: View {
     @ObservedObject var sessionManager: SessionManager
     @StateObject private var viewModel: AuthenticationViewModel
     @State private var showingForgotPasswordSheet = false
+    @Namespace private var modeNamespace
 
     init(sessionManager: SessionManager) {
         self.sessionManager = sessionManager
@@ -125,29 +126,22 @@ struct AuthView: View {
     private var heroHeader: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.white.opacity(0.22))
-                        .frame(width: 48, height: 48)
-                    Image(systemName: "paintbrush.pointed.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                }
+                CraftStockLogoView(badgeSize: 48, showTitle: false)
                 Spacer()
                 Label("Secure Access", systemImage: "lock.shield.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(.white.opacity(0.18), in: Capsule())
+                    .liquidGlassCapsule()
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("CraftStock")
+                Text("Crafto")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 Text(viewModel.mode == .login
-                     ? "Sign in with your verified CraftStock account"
+                     ? "Sign in with your verified Crafto account"
                      : "Create your personal art & craft inventory workspace")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.9))
@@ -160,38 +154,55 @@ struct AuthView: View {
     }
 
     private var modePicker: some View {
-        HStack(spacing: 6) {
-            ForEach(AuthenticationViewModel.Mode.allCases) { item in
-                let isSelected = viewModel.mode == item
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        viewModel.switchMode(to: item)
+        LiquidGlassContainerView(spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(AuthenticationViewModel.Mode.allCases) { item in
+                    let isSelected = viewModel.mode == item
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            viewModel.switchMode(to: item)
+                        }
+                    } label: {
+                        modeOptionLabel(item: item, isSelected: isSelected)
                     }
-                } label: {
-                    Text(item.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? .white : .secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            Group {
-                                if isSelected {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(Theme.primaryGradient)
-                                }
-                            }
-                        )
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(5)
+            .liquidGlassRoundedRect(cornerRadius: 16)
         }
-        .padding(5)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
+    }
+
+    @ViewBuilder
+    private func modeOptionLabel(item: AuthenticationViewModel.Mode, isSelected: Bool) -> some View {
+        let label = Text(item.rawValue)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isSelected ? .white : .secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+
+        if #available(iOS 26.0, *) {
+            label
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Theme.primaryGradient)
+                            .glassEffect(.regular.tint(Theme.blueAccent).interactive(), in: .rect(cornerRadius: 12))
+                            .glassEffectID("AuthModePill", in: modeNamespace)
+                    }
+                }
+        } else {
+            label
+                .background(
+                    Group {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Theme.primaryGradient)
+                                .matchedGeometryEffect(id: "AuthModePill", in: modeNamespace)
+                        }
+                    }
+                )
         }
-        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 4)
     }
 
     private var firebaseConfigurationBanner: some View {
@@ -254,14 +265,7 @@ struct AuthView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 13)
-            .background(
-                Theme.lavenderSurface,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-            )
+            .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
         }
         .buttonStyle(.plain)
         .disabled(viewModel.isSubmitting)
@@ -322,6 +326,7 @@ private struct ForgotPasswordSheet: View {
                     }
                 }
             }
+            .glassModalFormBackground()
             .navigationTitle("Reset Password")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

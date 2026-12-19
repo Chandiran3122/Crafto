@@ -20,6 +20,7 @@ final class UserManagementViewModel: ObservableObject {
     private let sessionManager: SessionManager
     private let userService: UserManaging
     private let permissionService: PermissionService
+    private var usersListenerHandle: AnyObject?
 
     init(
         sessionManager: SessionManager,
@@ -29,6 +30,14 @@ final class UserManagementViewModel: ObservableObject {
         self.sessionManager = sessionManager
         self.userService = userService ?? sessionManager.userService
         self.permissionService = permissionService
+    }
+
+    deinit {
+        let userService = self.userService
+        let handle = usersListenerHandle
+        Task { @MainActor in
+            userService.removeAllUsersObserver(handle)
+        }
     }
 
     var filteredUsers: [AppUser] {
@@ -62,9 +71,23 @@ final class UserManagementViewModel: ObservableObject {
             isLoading = true
             errorMessage = nil
             defer { isLoading = false }
+            startObservingUsers(actor: actor)
             users = try await userService.fetchAllUsers(actor: actor)
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func startObservingUsers(actor: AppUser) {
+        userService.removeAllUsersObserver(usersListenerHandle)
+        usersListenerHandle = userService.observeAllUsers(actor: actor) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let liveUsers):
+                self.users = liveUsers
+            case .failure(let error):
+                self.errorMessage = error.localizedDescription
+            }
         }
     }
 

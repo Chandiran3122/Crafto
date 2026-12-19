@@ -41,7 +41,7 @@ enum AuthServiceError: LocalizedError, Equatable {
         case .emailAlreadyInUse:
             return "An account with this email address already exists."
         case .accountExistsWithDifferentCredential:
-            return "An account already exists with this email using a different sign-in method. Please sign in with Email/Password."
+            return "An account already exists with this email using a different sign-in method. Please sign in with your existing method."
         case .weakPassword:
             return "Password is too weak. Use at least 6 characters with letters and numbers."
         case .userDisabled:
@@ -68,6 +68,7 @@ enum AuthServiceError: LocalizedError, Equatable {
 protocol AuthenticationServicing: AnyObject {
     var isFirebaseConfigured: Bool { get }
     var hasPasswordProvider: Bool { get }
+    var signInMethodLabel: String { get }
     func currentSnapshot() -> AuthUserSnapshot?
     func observeAuthStateChanges(_ handler: @escaping @MainActor (AuthUserSnapshot?) -> Void) -> AnyObject?
     func removeAuthStateObserver(_ handle: AnyObject?)
@@ -92,6 +93,19 @@ final class AuthenticationService: AuthenticationServicing {
     var hasPasswordProvider: Bool {
         guard isFirebaseConfigured, let user = Auth.auth().currentUser else { return false }
         return user.providerData.contains { $0.providerID == EmailAuthProviderID }
+    }
+
+    var signInMethodLabel: String {
+        guard isFirebaseConfigured, let user = Auth.auth().currentUser else {
+            return "Email & Password"
+        }
+        if user.providerData.contains(where: { $0.providerID == EmailAuthProviderID }) {
+            return "Email & Password"
+        }
+        if user.providerData.contains(where: { $0.providerID == AuthProviderID.google.rawValue }) {
+            return "Google"
+        }
+        return "Email & Password"
     }
 
     func currentSnapshot() -> AuthUserSnapshot? {
@@ -298,7 +312,7 @@ final class AuthenticationService: AuthenticationServicing {
         } else if !emailLocalPart.isEmpty {
             resolvedName = emailLocalPart
         } else {
-            resolvedName = "CraftStock User"
+            resolvedName = "Crafto User"
         }
 
         // Strictly assign default Independent User role and active status.

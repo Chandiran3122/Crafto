@@ -4,6 +4,17 @@ import Charts
 struct ReportsView: View {
     @ObservedObject var store: SupplyStore
 
+    private struct ReportsSharePayload: Identifiable {
+        let id = UUID()
+        let url: URL
+        let subject: String
+    }
+
+    @State private var activeSharePayload: ReportsSharePayload?
+    @State private var exportAlertTitle = ""
+    @State private var exportAlertMessage = ""
+    @State private var showingExportAlert = false
+
     private struct CategoryValuation: Identifiable {
         let category: SupplyCategory
         let value: Double
@@ -28,16 +39,13 @@ struct ReportsView: View {
     }
 
     private var reorderCandidates: [Supply] {
-        store.supplies
-            .filter { $0.quantity <= $0.minimumStock }
-            .sorted { $0.quantity < $1.quantity }
+        ExcelExportService.restockNeededSupplies(from: store.supplies)
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    headerBar
                     exportActionsBar
                     MostSoldProductCard(topProduct: InventoryAnalytics.topSoldProduct(from: store.supplies))
                     StockStatusChartCard(supplies: store.supplies)
@@ -47,75 +55,167 @@ struct ReportsView: View {
                     reorderChecklistCard
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 108)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .glassScreenBackground()
-            .toolbar(.hidden, for: .navigationBar)
+            .liquidGlassScrollEdge()
+            .navigationTitle("Reports")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text(String(format: "$%.0f", totalStockValue))
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        .foregroundStyle(Theme.blueAccent)
+                        .padding(.horizontal, 6)
+                }
+
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            exportAllProductsExcel()
+                        } label: {
+                            Label("Export All Products (Excel .xlsx)", systemImage: "tablecells.fill")
+                        }
+
+                        Button {
+                            exportRestockListPDF()
+                        } label: {
+                            Label("Restock List (PDF)", systemImage: "checklist")
+                        }
+
+                        Button {
+                            exportRestockListExcel()
+                        } label: {
+                            Label("Restock List (Excel .xlsx)", systemImage: "doc.plaintext")
+                        }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Export Reports")
+                }
+            }
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
             }
-        }
-    }
-
-    private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Reports & Analytics")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                Text("Valuation, turnover & restock insights")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            .sheet(item: $activeSharePayload) { payload in
+                ActivityShareSheet(fileURL: payload.url, subject: payload.subject)
+                    .presentationDetents([.medium, .large])
             }
-            Spacer()
-            Text(String(format: "$%.0f", totalStockValue))
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                .foregroundStyle(Theme.blueAccent)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
-                }
+            .alert(exportAlertTitle, isPresented: $showingExportAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(exportAlertMessage)
+            }
         }
     }
 
     private var exportActionsBar: some View {
-        HStack(spacing: 10) {
-            ShareLink(
-                item: store.excelExportDocument,
-                subject: Text("CraftStock Inventory Export (Excel)"),
-                message: Text("CraftStock Inventory Excel Workbook (.xlsx)"),
-                preview: SharePreview("CraftStock_Inventory.xlsx", icon: Image(systemName: "tablecells.fill"))
-            ) {
-                Label("Export Excel", systemImage: "tablecells.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
-                    }
-                    .shadow(color: Theme.blueAccent.opacity(0.24), radius: 8, x: 0, y: 4)
-            }
+        LiquidGlassContainerView(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    exportAllProductsExcel()
+                } label: {
+                    Label("Export Excel", systemImage: "tablecells.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .liquidGlassRoundedRect(cornerRadius: 14, tint: Theme.blueAccent, interactive: true)
+                }
+                .buttonStyle(.plain)
 
-            ShareLink(
-                item: store.restockSummaryText(),
-                subject: Text("CraftStock Restock Order List")
-            ) {
-                Label("Restock List", systemImage: "checklist")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.blueAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
-                    }
+                Button {
+                    exportRestockListPDF()
+                } label: {
+                    Label("Restock List", systemImage: "checklist")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.blueAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
+                }
+                .buttonStyle(.plain)
             }
+        }
+    }
+
+    private func exportAllProductsExcel() {
+        guard !store.supplies.isEmpty else {
+            exportAlertTitle = "No Products to Export"
+            exportAlertMessage = "Add at least one product to your inventory before exporting the Excel report."
+            showingExportAlert = true
+            return
+        }
+
+        do {
+            let url = try ExcelExportService.writeWorkbookFile(
+                supplies: store.supplies,
+                fileName: "Crafto_All_Products_Report.xlsx"
+            )
+            activeSharePayload = ReportsSharePayload(
+                url: url,
+                subject: "Crafto All Products Report (Excel)"
+            )
+        } catch {
+            exportAlertTitle = "Export Failed"
+            exportAlertMessage = error.localizedDescription
+            showingExportAlert = true
+        }
+    }
+
+    private func exportRestockListPDF() {
+        let candidates = reorderCandidates
+        guard !candidates.isEmpty else {
+            exportAlertTitle = "All Products Stocked"
+            exportAlertMessage = "No products currently need restocking. All items are above their minimum stock threshold."
+            showingExportAlert = true
+            return
+        }
+
+        do {
+            let url = try ExcelExportService.writeRestockListPDFFile(
+                for: candidates,
+                fileName: "Crafto_Restock_List.pdf"
+            )
+            activeSharePayload = ReportsSharePayload(
+                url: url,
+                subject: "Crafto Restock Order List (\(candidates.count) items)"
+            )
+        } catch {
+            exportAlertTitle = "Export Failed"
+            exportAlertMessage = error.localizedDescription
+            showingExportAlert = true
+        }
+    }
+
+    private func exportRestockListExcel() {
+        let candidates = reorderCandidates
+        guard !candidates.isEmpty else {
+            exportAlertTitle = "All Products Stocked"
+            exportAlertMessage = "No products currently need restocking. All items are above their minimum stock threshold."
+            showingExportAlert = true
+            return
+        }
+
+        do {
+            let url = try ExcelExportService.writeRestockWorkbookFile(
+                supplies: candidates,
+                fileName: "Crafto_Restock_List.xlsx"
+            )
+            activeSharePayload = ReportsSharePayload(
+                url: url,
+                subject: "Crafto Restock List (Excel)"
+            )
+        } catch {
+            exportAlertTitle = "Export Failed"
+            exportAlertMessage = error.localizedDescription
+            showingExportAlert = true
         }
     }
 
@@ -173,11 +273,24 @@ struct ReportsView: View {
         .cardStyle()
     }
 
+    private var estimatedRestockTotal: Double {
+        reorderCandidates.reduce(0) { sum, supply in
+            sum + (Double(supply.suggestedReorderQuantity) * supply.unitPrice)
+        }
+    }
+
     private var reorderChecklistCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Restock Priority List")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Restock Cart & Priority List")
+                        .font(.headline)
+                    if !reorderCandidates.isEmpty {
+                        Text("Est. restock budget: $\(String(format: "%.2f", estimatedRestockTotal))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Text("\(reorderCandidates.count) items")
                     .font(.caption.weight(.semibold))
@@ -190,22 +303,72 @@ struct ReportsView: View {
                     .foregroundStyle(StockStatus.inStock.tint)
             } else {
                 ForEach(reorderCandidates) { supply in
-                    NavigationLink(value: supply) {
+                    let orderQty = supply.suggestedReorderQuantity
+                    let lineCost = Double(orderQty) * supply.unitPrice
+
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            ProductThumbnailView(supply: supply, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(supply.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text("Need +\(max(1, supply.minimumStock * 2 - supply.quantity)) pcs")
-                                    .font(.caption)
-                                    .foregroundStyle(supply.stockStatus.tint)
+                            NavigationLink(value: supply) {
+                                HStack(spacing: 12) {
+                                    ProductThumbnailView(supply: supply, size: 40)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(supply.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("Need +\(orderQty) pcs • $\(String(format: "%.2f", lineCost))")
+                                            .font(.caption)
+                                            .foregroundStyle(supply.stockStatus.tint)
+                                        if !supply.supplierName.trimmed.isEmpty {
+                                            Text("Supplier: \(supply.supplierName.trimmed)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
                             }
+                            .buttonStyle(.plain)
+
                             Spacer()
                             StatusBadge(status: supply.stockStatus)
                         }
+
+                        LiquidGlassContainerView(spacing: 8) {
+                            HStack(spacing: 8) {
+                                if let reorderURL = supply.resolvedReorderURL {
+                                    Link(destination: reorderURL) {
+                                        Label("Open Store", systemImage: "cart.fill")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Theme.blueAccent)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 8)
+                                            .liquidGlassCapsule(interactive: true)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Button {
+                                    withAnimation(.snappy) {
+                                        store.adjustStock(for: supply.id, delta: orderQty)
+                                    }
+                                } label: {
+                                    Label("Mark Received (+\(orderQty))", systemImage: "checkmark.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(Theme.primaryGradient, in: Capsule())
+                                        .liquidGlassCapsule(tint: Theme.blueAccent, interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .padding(.vertical, 4)
+
+                    if supply.id != reorderCandidates.last?.id {
+                        Divider()
+                    }
                 }
             }
         }

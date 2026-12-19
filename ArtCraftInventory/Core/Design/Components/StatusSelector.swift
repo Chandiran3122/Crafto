@@ -1,35 +1,34 @@
 import SwiftUI
 
-/// Three-way stock status picker used on the detail and form screens.
+/// Read-only three-way stock status indicator automatically driven by stock count.
 struct StatusSelector: View {
-    @Binding var selection: StockStatus
+    let status: StockStatus
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(StockStatus.allCases) { status in
-                let isSelected = selection == status
-                Button {
-                    withAnimation(.snappy) { selection = status }
-                } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: status.icon)
-                            .font(.title3)
-                        Text(status.rawValue)
-                            .font(.caption.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(isSelected ? Color.white : status.tint)
-                    .background(
-                        isSelected ? status.tint : status.tint.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
+            ForEach(StockStatus.allCases) { item in
+                let isActive = status == item
+                VStack(spacing: 6) {
+                    Image(systemName: item.icon)
+                        .font(.title3)
+                    Text(item.rawValue)
+                        .font(.caption.weight(.semibold))
+                        .multilineTextAlignment(.center)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .foregroundStyle(isActive ? Color.white : item.tint)
+                .background(
+                    isActive ? item.tint : item.tint.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .opacity(isActive ? 1.0 : 0.72)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        .allowsHitTesting(false)
+        .animation(.snappy, value: status)
+        .accessibilityLabel("Stock status: \(status.rawValue)")
     }
 }

@@ -4,91 +4,103 @@ struct AdminTabView: View {
     @ObservedObject var sessionManager: SessionManager
     @ObservedObject var coordinator: AppCoordinator
 
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch coordinator.selectedAdminTab {
-                case .dashboard:
-                    AdminDashboardView(sessionManager: sessionManager, coordinator: coordinator)
-                case .users:
-                    UserManagementView(sessionManager: sessionManager)
-                case .inventory:
-                    GlobalInventoryView(sessionManager: sessionManager)
-                case .logs:
-                    ActivityLogsView(sessionManager: sessionManager)
-                case .profile:
-                    SettingsView(sessionManager: sessionManager, store: nil)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var tabSelection: Binding<AdminTab> {
+        Binding(
+            get: { coordinator.selectedAdminTab },
+            set: { _ = coordinator.navigateToAdminTab($0) }
+        )
+    }
 
-            AdminFloatingTabBar(
-                selectedTab: Binding(
-                    get: { coordinator.selectedAdminTab },
-                    set: { _ = coordinator.navigateToAdminTab($0) }
+    var body: some View {
+        tabContent
+            .tint(Theme.blueAccent)
+            .alert(
+                "Access Denied",
+                isPresented: Binding(
+                    get: { coordinator.accessDeniedAlertMessage != nil },
+                    set: { if !$0 { coordinator.accessDeniedAlertMessage = nil } }
                 )
+            ) {
+                Button("OK", role: .cancel) { coordinator.accessDeniedAlertMessage = nil }
+            } message: {
+                Text(coordinator.accessDeniedAlertMessage ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        if #available(iOS 26.0, *) {
+            LiquidGlassAdminTabShell(
+                selection: tabSelection,
+                sessionManager: sessionManager,
+                coordinator: coordinator
             )
-        }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
-        .alert(
-            "Access Denied",
-            isPresented: Binding(
-                get: { coordinator.accessDeniedAlertMessage != nil },
-                set: { if !$0 { coordinator.accessDeniedAlertMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { coordinator.accessDeniedAlertMessage = nil }
-        } message: {
-            Text(coordinator.accessDeniedAlertMessage ?? "")
+        } else {
+            TabView(selection: tabSelection) {
+                AdminDashboardView(sessionManager: sessionManager, coordinator: coordinator)
+                    .tabItem { Label(AdminTab.dashboard.title, systemImage: AdminTab.dashboard.icon) }
+                    .tag(AdminTab.dashboard)
+
+                UserManagementView(sessionManager: sessionManager)
+                    .tabItem { Label(AdminTab.users.title, systemImage: AdminTab.users.icon) }
+                    .tag(AdminTab.users)
+
+                GlobalInventoryView(sessionManager: sessionManager)
+                    .tabItem { Label(AdminTab.inventory.title, systemImage: AdminTab.inventory.icon) }
+                    .tag(AdminTab.inventory)
+
+                ActivityLogsView(sessionManager: sessionManager)
+                    .tabItem { Label(AdminTab.logs.title, systemImage: AdminTab.logs.icon) }
+                    .tag(AdminTab.logs)
+
+                SettingsView(sessionManager: sessionManager, store: nil)
+                    .tabItem { Label(AdminTab.profile.title, systemImage: AdminTab.profile.icon) }
+                    .tag(AdminTab.profile)
+            }
         }
     }
 }
 
-private struct AdminFloatingTabBar: View {
-    @Binding var selectedTab: AdminTab
-    @Namespace private var namespace
+@available(iOS 26.0, *)
+private struct LiquidGlassAdminTabShell: View {
+    @Binding var selection: AdminTab
+    @ObservedObject var sessionManager: SessionManager
+    @ObservedObject var coordinator: AppCoordinator
+    @AppStorage("adminTabViewCustomization") private var customization = TabViewCustomization()
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(AdminTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        ZStack {
-                            if isSelected {
-                                Capsule()
-                                    .fill(Theme.lavenderSurface)
-                                    .matchedGeometryEffect(id: "AdminTabHighlight", in: namespace)
-                                    .frame(width: 48, height: 30)
-                            }
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? Theme.blueAccent : .secondary)
-                        }
-                        Text(tab.title)
-                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? Theme.blueAccent : .secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
+        TabView(selection: $selection) {
+            Tab(AdminTab.dashboard.title, systemImage: AdminTab.dashboard.outlineIcon, value: AdminTab.dashboard) {
+                AdminDashboardView(sessionManager: sessionManager, coordinator: coordinator)
             }
+            .customizationID("com.craftstock.admin.dashboard")
+            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+            TabSection("Administration") {
+                Tab(AdminTab.users.title, systemImage: AdminTab.users.outlineIcon, value: AdminTab.users) {
+                    UserManagementView(sessionManager: sessionManager)
+                }
+                .customizationID("com.craftstock.admin.users")
+
+                Tab(AdminTab.inventory.title, systemImage: AdminTab.inventory.outlineIcon, value: AdminTab.inventory) {
+                    GlobalInventoryView(sessionManager: sessionManager)
+                }
+                .customizationID("com.craftstock.admin.inventory")
+
+                Tab(AdminTab.logs.title, systemImage: AdminTab.logs.outlineIcon, value: AdminTab.logs) {
+                    ActivityLogsView(sessionManager: sessionManager)
+                }
+                .customizationID("com.craftstock.admin.logs")
+            }
+
+            Tab(AdminTab.profile.title, systemImage: AdminTab.profile.outlineIcon, value: AdminTab.profile) {
+                SettingsView(sessionManager: sessionManager, store: nil)
+            }
+            .customizationID("com.craftstock.admin.profile")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay {
-            Capsule()
-                .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 8)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .tabViewStyle(.sidebarAdaptable)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewCustomization($customization)
     }
 }
 

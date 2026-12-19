@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct SupplyDetailView: View {
     @StateObject private var viewModel: SupplyDetailViewModel
@@ -6,6 +8,10 @@ struct SupplyDetailView: View {
     @State private var isConfirmingDelete = false
     @State private var isShowingImagePreview = false
     @State private var isShowingLabelSheet = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var showingPhotoPicker = false
+    @State private var showingCameraPicker = false
+    @State private var showingPhotoOptions = false
     @Environment(\.dismiss) private var dismiss
     private let store: SupplyStore
 
@@ -23,19 +29,27 @@ struct SupplyDetailView: View {
             }
         }
         .glassScreenBackground()
+        .liquidGlassScrollEdge()
         .navigationTitle("Product Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let supply = viewModel.supply {
                 ToolbarItem(placement: .primaryAction) {
                     ShareLink(
-                        item: supply.shareSummaryText,
+                        item: SingleProductLabelPDFDocument(supply: supply, kind: .fullDetails),
                         subject: Text(supply.name),
-                        preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+                        preview: SharePreview(
+                            "\(supply.name) Details (PDF)",
+                            icon: Image(systemName: "doc.richtext.fill")
+                        )
                     ) {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share Product")
+                }
+
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
                 }
             }
 
@@ -43,11 +57,22 @@ struct SupplyDetailView: View {
                 Menu {
                     if let supply = viewModel.supply {
                         ShareLink(
-                            item: supply.shareSummaryText,
+                            item: SingleProductLabelPDFDocument(supply: supply, kind: .fullDetails),
                             subject: Text(supply.name),
-                            preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+                            preview: SharePreview(
+                                "\(supply.name) Details (PDF)",
+                                icon: Image(systemName: "doc.richtext.fill")
+                            )
                         ) {
-                            Label("Share Product", systemImage: "square.and.arrow.up")
+                            Label("Share Product (PDF)", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            presentPhotoPicker(afterMilliseconds: 120)
+                        } label: {
+                            Label(
+                                supply.hasProductImage ? "Change Product Photo" : "Add Product Photo",
+                                systemImage: "photo.badge.plus"
+                            )
                         }
                     }
                     Button {
@@ -86,16 +111,92 @@ struct SupplyDetailView: View {
                     ProductPhotoView(supply: supply)
                         .padding(24)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.screenBackground.ignoresSafeArea())
+                        .glassScreenBackground()
                         .navigationTitle(supply.name)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Done") { isShowingImagePreview = false }
                             }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Change Photo") {
+                                    isShowingImagePreview = false
+                                    presentPhotoPicker(afterMilliseconds: 300)
+                                }
+                            }
                         }
                 }
             }
+        }
+        .background {
+            Color.clear
+                .photosPicker(
+                    isPresented: $showingPhotoPicker,
+                    selection: $selectedPhotoItem,
+                    matching: .images
+                )
+        }
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                await viewModel.updatePhoto(from: newItem)
+                selectedPhotoItem = nil
+            }
+        }
+        .background {
+            Color.clear
+                .fullScreenCover(isPresented: $showingCameraPicker) {
+                    SupplyCameraPicker { capturedImage in
+                        Task {
+                            await viewModel.uploadPhoto(image: capturedImage)
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+        }
+        .background {
+            Color.clear
+                .confirmationDialog(
+                    "Product Image",
+                    isPresented: $showingPhotoOptions,
+                    titleVisibility: .visible
+                ) {
+                    if viewModel.supply?.hasProductImage == true {
+                        Button("View Full Image") {
+                            isShowingImagePreview = true
+                        }
+                    }
+                    Button(viewModel.supply?.hasProductImage == true ? "Choose New Photo" : "Choose Photo") {
+                        presentPhotoPicker(afterMilliseconds: 250)
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("Take Photo") {
+                            presentCameraPicker(afterMilliseconds: 250)
+                        }
+                    }
+                    if viewModel.supply?.hasProductImage == true {
+                        Button("Remove Photo", role: .destructive) {
+                            Task {
+                                await viewModel.deletePhoto()
+                            }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+        }
+        .background {
+            Color.clear
+                .alert(
+                    "Product Image",
+                    isPresented: Binding(
+                        get: { viewModel.photoError != nil },
+                        set: { if !$0 { viewModel.photoError = nil } }
+                    )
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(viewModel.photoError ?? "")
+                }
         }
         .confirmationDialog(
             "Delete this supply?",
@@ -139,15 +240,23 @@ struct SupplyDetailView: View {
 
     private func header(for supply: Supply) -> some View {
         HStack(spacing: 16) {
-            Button {
-                if supply.hasProductImage {
-                    isShowingImagePreview = true
+            Group {
+                if supply.hasProductImage || UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        showingPhotoOptions = true
+                    } label: {
+                        thumbnailButtonLabel(for: supply)
+                    }
+                } else {
+                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                        thumbnailButtonLabel(for: supply)
+                    }
                 }
-            } label: {
-                ProductThumbnailView(supply: supply, size: 80)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(supply.hasProductImage ? "View product image" : supply.name)
+            .contentShape(Rectangle())
+            .disabled(viewModel.isUpdatingPhoto)
+            .accessibilityLabel(supply.hasProductImage ? "Edit or view product image" : "Add product image")
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(supply.name)
@@ -176,6 +285,43 @@ struct SupplyDetailView: View {
         .cardStyle()
     }
 
+    private func thumbnailButtonLabel(for supply: Supply) -> some View {
+        ZStack(alignment: .topTrailing) {
+            ProductThumbnailView(supply: supply, size: 80)
+
+            if viewModel.isUpdatingPhoto {
+                ProgressView()
+                    .tint(.white)
+                    .frame(width: 80, height: 80)
+                    .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            } else {
+                Image(systemName: supply.hasProductImage ? "camera.fill" : "plus.circle.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Theme.blueAccent, in: Circle())
+                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                    .offset(x: 4, y: -4)
+            }
+        }
+        .padding(4)
+        .contentShape(Rectangle())
+    }
+
+    private func presentPhotoPicker(afterMilliseconds delayMs: UInt64) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            showingPhotoPicker = true
+        }
+    }
+
+    private func presentCameraPicker(afterMilliseconds delayMs: UInt64) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            showingCameraPicker = true
+        }
+    }
+
     private func quantityCard(for supply: Supply) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -193,44 +339,52 @@ struct SupplyDetailView: View {
                     .contentTransition(.numericText())
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    store.adjustStock(for: supply.id, delta: -1)
-                } label: {
-                    Label("Stock Out (-1)", systemImage: "minus.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(supply.quantity <= 0)
+            LiquidGlassContainerView(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        store.adjustStock(for: supply.id, delta: -1)
+                    } label: {
+                        Label("Stock Out (-1)", systemImage: "minus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .liquidGlassRoundedRect(cornerRadius: 12, interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(supply.quantity <= 0)
 
-                Button {
-                    store.adjustStock(for: supply.id, delta: 1)
-                } label: {
-                    Label("Stock In (+1)", systemImage: "plus.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Button {
+                        store.adjustStock(for: supply.id, delta: 1)
+                    } label: {
+                        Label("Stock In (+1)", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .liquidGlassRoundedRect(cornerRadius: 12, tint: Theme.blueAccent, interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .cardStyle()
     }
 
     private func stockCard(for supply: Supply) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Stock Status").font(.headline)
-            StatusSelector(
-                selection: Binding(
-                    get: { supply.stockStatus },
-                    set: { viewModel.updateStatus($0) }
-                )
-            )
+        let resolvedStatus = Supply.resolvedStatus(
+            quantity: supply.quantity,
+            minimumStock: supply.minimumStock
+        )
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Stock Status").font(.headline)
+                Spacer()
+                Text("Auto by count")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            StatusSelector(status: resolvedStatus)
             Text("Total inventory value: $\(String(format: "%.2f", supply.totalValue))")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -249,6 +403,28 @@ struct SupplyDetailView: View {
             DetailRow(systemImage: "barcode", title: "Barcode", value: supply.barcode)
             Divider()
             DetailRow(systemImage: "archivebox.fill", title: "Storage", value: supply.storageLocation)
+            if !supply.supplierName.trimmed.isEmpty {
+                Divider()
+                DetailRow(systemImage: "storefront.fill", title: "Supplier", value: supply.supplierName)
+            }
+            if let reorderURL = supply.resolvedReorderURL {
+                Divider()
+                HStack(spacing: 12) {
+                    Image(systemName: "cart.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.blueAccent)
+                        .frame(width: 24)
+                    Text("Reorder Link")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Link(destination: reorderURL) {
+                        Label("Open Store", systemImage: "arrow.up.right.square.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.blueAccent)
+                    }
+                }
+            }
             Divider()
             DetailRow(
                 systemImage: "calendar",
@@ -326,9 +502,12 @@ struct SupplyDetailView: View {
 
     private func shareProductCard(for supply: Supply) -> some View {
         ShareLink(
-            item: supply.shareSummaryText,
+            item: SingleProductLabelPDFDocument(supply: supply, kind: .fullDetails),
             subject: Text(supply.name),
-            preview: SharePreview(supply.name, icon: Image(systemName: supply.category.icon))
+            preview: SharePreview(
+                "\(supply.name) Details (PDF)",
+                icon: Image(systemName: "doc.richtext.fill")
+            )
         ) {
             HStack(spacing: 14) {
                 Image(systemName: "square.and.arrow.up")
@@ -338,10 +517,10 @@ struct SupplyDetailView: View {
                     .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Share Product Details")
+                    Text("Share Product Details (PDF)")
                         .font(.headline)
                         .foregroundStyle(.primary)
-                    Text("Send stock count, SKU, pricing, and location via Messages, Mail, or AirDrop")
+                    Text("Export overall details, stock, pricing, and shelf label codes as PDF")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)

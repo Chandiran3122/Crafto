@@ -53,7 +53,7 @@ service cloud.firestore {
         && request.resource.data.role == 'user'
         && request.resource.data.accountStatus == 'active'
         && request.resource.data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName']);
+        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName', 'profileImageBase64']);
 
       // Users may only update their own non-privileged profile fields; Admins may update accountStatus
       allow update: if (
@@ -67,8 +67,9 @@ service cloud.firestore {
           && request.resource.data.email == resource.data.email
           && request.resource.data.role == resource.data.role
           && request.resource.data.accountStatus == resource.data.accountStatus
-          && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName'])
+          && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+          && request.resource.data.get('updatedAt', null) == resource.data.get('updatedAt', null)
+          && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'accountStatus', 'createdAt', 'studioName', 'profileImageBase64', 'updatedAt'])
         );
 
       allow delete: if isAdmin() && request.auth.uid != userId;

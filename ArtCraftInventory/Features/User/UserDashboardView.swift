@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct UserDashboardView: View {
     @ObservedObject var store: SupplyStore
@@ -36,6 +37,7 @@ struct UserDashboardView: View {
                     headerBanner
                     personalSummaryGrid
                     quickActionsBar
+                    studioShortcutsRow
                     MostSoldProductCard(topProduct: viewModel.topSoldProduct)
                     StockStatusChartCard(supplies: store.supplies)
                     recentlyAddedSection
@@ -48,10 +50,48 @@ struct UserDashboardView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 108)
+                .padding(.bottom, 24)
             }
             .glassScreenBackground()
-            .toolbar(.hidden, for: .navigationBar)
+            .liquidGlassScrollEdge()
+            .navigationTitle("Crafto")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button(action: onSearchTap) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search Inventory")
+
+                    Button {
+                        showingScannerSheet = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .accessibilityLabel("Scan Barcode or QR Code")
+                }
+
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: onProfileTap) {
+                        if let data = sessionManager.currentUser?.profileImageData,
+                           let uiImage = UIImage(data: data) {
+                            Image(uiImage: uiImage)
+                                .renderingMode(.original)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 28, height: 28)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.crop.circle")
+                        }
+                    }
+                    .accessibilityLabel("Profile")
+                }
+            }
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
             }
@@ -66,6 +106,16 @@ struct UserDashboardView: View {
 
     private var headerBanner: some View {
         HStack(spacing: 12) {
+            Button(action: onProfileTap) {
+                UserAvatarView(
+                    imageData: sessionManager.currentUser?.profileImageData,
+                    initials: sessionManager.currentUser?.initials ?? "U",
+                    size: 44
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profile")
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("Welcome back, \(viewModel.greetingName)")
                     .font(.system(.title3, design: .rounded, weight: .bold))
@@ -73,9 +123,9 @@ struct UserDashboardView: View {
                     Label("Personal Inventory", systemImage: "person.fill.checkmark")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.blueAccent)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Theme.lavenderSurface, in: Capsule())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .liquidGlassCapsule()
 
                     if viewModel.isSyncing {
                         ProgressView()
@@ -85,36 +135,8 @@ struct UserDashboardView: View {
             }
 
             Spacer()
-
-            HStack(spacing: 8) {
-                Button(action: onSearchTap) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 38, height: 38)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay {
-                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
-                        }
-                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onProfileTap) {
-                    Image(systemName: "person.crop.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 38, height: 38)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay {
-                            Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
-                        }
-                        .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
-                }
-                .buttonStyle(.plain)
-            }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private var personalSummaryGrid: some View {
@@ -157,38 +179,99 @@ struct UserDashboardView: View {
     }
 
     private var quickActionsBar: some View {
+        LiquidGlassContainerView(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    showingAddSupply = true
+                } label: {
+                    Label("Add", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .liquidGlassRoundedRect(cornerRadius: 14, tint: Theme.blueAccent, interactive: true)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showingScannerSheet = true
+                } label: {
+                    Label("Scan", systemImage: "qrcode.viewfinder")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.purpleAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onInventoryTap) {
+                    Label("Inventory", systemImage: "square.grid.2x2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.blueAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var studioShortcutsRow: some View {
         HStack(spacing: 10) {
-            Button {
-                showingAddSupply = true
+            NavigationLink {
+                ProjectKitsView(store: store)
             } label: {
-                Label("Add", systemImage: "plus.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                HStack(spacing: 8) {
+                    Image(systemName: "tray.full.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.blueAccent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Project Kits")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.primary)
+                        Text("\(store.projectKits.count) recipes")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
             }
             .buttonStyle(.plain)
 
-            Button {
-                showingScannerSheet = true
+            NavigationLink {
+                ColorPaletteLabView(store: store)
             } label: {
-                Label("Scan", systemImage: "qrcode.viewfinder")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.purpleAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onInventoryTap) {
-                Label("Inventory", systemImage: "square.grid.2x2.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.blueAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                HStack(spacing: 8) {
+                    Image(systemName: "paintpalette.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.purpleAccent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Palette Lab")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.primary)
+                        Text("\(store.colorRecipes.count) shades")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
             }
             .buttonStyle(.plain)
         }
@@ -201,9 +284,13 @@ struct UserDashboardView: View {
                     .font(.headline)
                 Spacer()
                 if !viewModel.recentSupplies.isEmpty {
-                    Button("View All", action: onInventoryTap)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.blueAccent)
+                    Button(action: onInventoryTap) {
+                        Text("View All")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.blueAccent)
+                            .liquidGlassNavigationPill()
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 

@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseAuth
 import FirebaseCore
 import FirebaseFirestore
 import FirebaseFunctions
@@ -33,22 +34,85 @@ protocol UserManaging: AnyObject {
     ) -> AnyObject?
     func removeProfileObserver(_ handle: AnyObject?)
     func updateOwnProfile(uid: String, fullName: String, studioName: String) async throws
+    func updateOwnProfileImage(uid: String, imageData: Data?) async throws
     func fetchAllUsers(actor: AppUser) async throws -> [AppUser]
+    func observeAllUsers(
+        actor: AppUser,
+        onChange: @escaping @MainActor (Result<[AppUser], Error>) -> Void
+    ) -> AnyObject?
+    func removeAllUsersObserver(_ handle: AnyObject?)
     func setAccountStatus(targetUser: AppUser, status: AccountStatus, actor: AppUser) async throws
     func deleteUserAccount(targetUser: AppUser, actor: AppUser) async throws
+}
+
+extension UserManaging {
+    func observeAllUsers(
+        actor: AppUser,
+        onChange: @escaping @MainActor (Result<[AppUser], Error>) -> Void
+    ) -> AnyObject? {
+        nil
+    }
+
+    func removeAllUsersObserver(_ handle: AnyObject?) {}
+}
+
+/// Persists user profile photos per UID in Application Support so profile avatars
+/// survive app restarts without modifying mandatory Firestore `users/{uid}` rules.
+struct ProfileImageFileStore: Sendable {
+    private let directoryURL: URL
+
+    init(directoryURL: URL? = nil, fileManager: FileManager = .default) {
+        if let directoryURL {
+            self.directoryURL = directoryURL
+        } else {
+            let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            self.directoryURL = appSupport.appendingPathComponent("ProfilePhotos", isDirectory: true)
+        }
+    }
+
+    func loadImageData(forUID uid: String) -> Data? {
+        guard let url = fileURL(forUID: uid),
+              FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        return try? Data(contentsOf: url)
+    }
+
+    func saveImageData(_ imageData: Data?, forUID uid: String) throws {
+        guard let url = fileURL(forUID: uid) else {
+            throw UserManagementError.profileNotFound
+        }
+        let fileManager = FileManager.default
+        if let imageData {
+            try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+            try imageData.write(to: url, options: [.atomic, .completeFileProtection])
+        } else if fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
+    }
+
+    private func fileURL(forUID uid: String) -> URL? {
+        let trimmedUID = uid.trimmed
+        guard !trimmedUID.isEmpty else { return nil }
+        let safeName = trimmedUID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "user"
+        return directoryURL.appendingPathComponent("\(safeName).jpg")
+    }
 }
 
 @MainActor
 final class UserManagementService: UserManaging {
     private let permissionService: PermissionService
     private let adminService: AdminServicing
+    private let profileImageStore: ProfileImageFileStore
 
     init(
         permissionService: PermissionService = PermissionService(),
-        adminService: AdminServicing? = nil
+        adminService: AdminServicing? = nil,
+        profileImageStore: ProfileImageFileStore = ProfileImageFileStore()
     ) {
         self.permissionService = permissionService
         self.adminService = adminService ?? AdminService(permissionService: permissionService)
+        self.profileImageStore = profileImageStore
     }
 
     private var db: Firestore { Firestore.firestore() }
@@ -60,7 +124,15 @@ final class UserManagementService: UserManaging {
         guard snapshot.exists, let data = snapshot.data() else {
             throw UserManagementError.profileNotFound
         }
-        return try Self.decodeUser(uid: uid, data: data, claimedRole: claimedRole)
+        var user = try Self.decodeUser(uid: uid, data: data, claimedRole: claimedRole)
+        if let cloudImage = user.profileImageData {
+            try? profileImageStore.saveImageData(cloudImage, forUID: user.uid)
+        } else if !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites {
+            try? profileImageStore.saveImageData(nil, forUID: user.uid)
+        } else {
+            user.profileImageData = profileImageStore.loadImageData(forUID: user.uid)
+        }
+        return user
     }
 
     func observeUserProfile(
@@ -70,6 +142,7 @@ final class UserManagementService: UserManaging {
     ) -> AnyObject? {
         guard FirebaseApp.app() != nil else { return nil }
 
+        let imageStore = profileImageStore
         return db.collection("users").document(uid).addSnapshotListener { snapshot, error in
             if let error {
                 Task { @MainActor in onChange(.failure(error)) }
@@ -80,7 +153,14 @@ final class UserManagementService: UserManaging {
                 return
             }
             do {
-                let user = try Self.decodeUser(uid: uid, data: data, claimedRole: claimedRole)
+                var user = try Self.decodeUser(uid: uid, data: data, claimedRole: claimedRole)
+                if let cloudImage = user.profileImageData {
+                    try? imageStore.saveImageData(cloudImage, forUID: user.uid)
+                } else if !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites {
+                    try? imageStore.saveImageData(nil, forUID: user.uid)
+                } else {
+                    user.profileImageData = imageStore.loadImageData(forUID: user.uid)
+                }
                 Task { @MainActor in onChange(.success(user)) }
             } catch {
                 Task { @MainActor in onChange(.failure(error)) }
@@ -102,6 +182,27 @@ final class UserManagementService: UserManaging {
         ])
     }
 
+    func updateOwnProfileImage(uid: String, imageData: Data?) async throws {
+        guard !uid.trimmed.isEmpty else { throw UserManagementError.profileNotFound }
+
+        if let imageData, imageData.count > 700_000 {
+            throw UserManagementError.backendFunctionFailed("Profile image is too large to sync. Please choose a smaller photo.")
+        }
+
+        // Sync compressed avatar to Firestore so all devices and roles see profile updates live.
+        if FirebaseApp.app() != nil, Auth.auth().currentUser?.uid == uid {
+            let payload: [String: Any]
+            if let imageData {
+                payload = ["profileImageBase64": imageData.base64EncodedString()]
+            } else {
+                payload = ["profileImageBase64": FieldValue.delete()]
+            }
+            try await db.collection("users").document(uid).updateData(payload)
+        }
+
+        try profileImageStore.saveImageData(imageData, forUID: uid)
+    }
+
     func fetchAllUsers(actor: AppUser) async throws -> [AppUser] {
         _ = try permissionService.requireAdmin(actor)
         guard FirebaseApp.app() != nil else { throw UserManagementError.firebaseNotConfigured }
@@ -111,8 +212,49 @@ final class UserManagementService: UserManaging {
             .getDocuments()
 
         return snapshot.documents.compactMap { doc in
-            try? Self.decodeUser(uid: doc.documentID, data: doc.data(), claimedRole: nil)
+            guard var user = try? Self.decodeUser(uid: doc.documentID, data: doc.data(), claimedRole: nil) else {
+                return nil
+            }
+            if user.profileImageData == nil, snapshot.metadata.isFromCache {
+                user.profileImageData = profileImageStore.loadImageData(forUID: user.uid)
+            }
+            return user
         }
+    }
+
+    func observeAllUsers(
+        actor: AppUser,
+        onChange: @escaping @MainActor (Result<[AppUser], Error>) -> Void
+    ) -> AnyObject? {
+        guard (try? permissionService.requireAdmin(actor)) != nil,
+              FirebaseApp.app() != nil else {
+            return nil
+        }
+
+        let imageStore = profileImageStore
+        return db.collection("users")
+            .order(by: "createdAt", descending: true)
+            .addSnapshotListener { snapshot, error in
+                if let error {
+                    Task { @MainActor in onChange(.failure(error)) }
+                    return
+                }
+                guard let snapshot else { return }
+                let users = snapshot.documents.compactMap { doc -> AppUser? in
+                    guard var user = try? Self.decodeUser(uid: doc.documentID, data: doc.data(), claimedRole: nil) else {
+                        return nil
+                    }
+                    if user.profileImageData == nil, snapshot.metadata.isFromCache {
+                        user.profileImageData = imageStore.loadImageData(forUID: user.uid)
+                    }
+                    return user
+                }
+                Task { @MainActor in onChange(.success(users)) }
+            }
+    }
+
+    func removeAllUsersObserver(_ handle: AnyObject?) {
+        (handle as? ListenerRegistration)?.remove()
     }
 
     func setAccountStatus(targetUser: AppUser, status: AccountStatus, actor: AppUser) async throws {
@@ -194,6 +336,7 @@ final class UserManagementService: UserManaging {
 
         let createdAt = (data["createdAt"] as? Timestamp)?.dateValue() ?? Date()
         let studioName = data["studioName"] as? String ?? ""
+        let profileImageData = (data["profileImageBase64"] as? String).flatMap { Data(base64Encoded: $0) }
 
         return AppUser(
             uid: data["uid"] as? String ?? uid,
@@ -202,7 +345,8 @@ final class UserManagementService: UserManaging {
             role: resolvedRole,
             accountStatus: status,
             createdAt: createdAt,
-            studioName: studioName
+            studioName: studioName,
+            profileImageData: profileImageData
         )
     }
 }

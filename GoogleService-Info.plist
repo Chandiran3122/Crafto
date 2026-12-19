@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>969351547159-gdlj1sfhmfo4igdb0jhorrc29077b3uj.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.969351547159-gdlj1sfhmfo4igdb0jhorrc29077b3uj</string>
+	<key>API_KEY</key>
+	<string>AIzaSyCzXmXVxK0WaWo_y9D4YBzA7QTxlWmObVk</string>
+	<key>GCM_SENDER_ID</key>
+	<string>969351547159</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.example.artcraft</string>
+	<key>PROJECT_ID</key>
+	<string>artcraft-inventory</string>
+	<key>STORAGE_BUCKET</key>
+	<string>artcraft-inventory.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:969351547159:ios:2f45b942440a6a76a88f52</string>
+</dict>
+</plist>

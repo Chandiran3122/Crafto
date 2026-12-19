@@ -20,16 +20,19 @@ final class SupplyFormViewModel: ObservableObject {
     @Published var shade = ""
     @Published var colorCode = ""
     @Published var barcode = ""
+    @Published var supplierName = ""
+    @Published var reorderURL = ""
     @Published var swatchColor = Color(hex: "3B82F6")
     @Published var usageNotes = ""
     @Published var quantity = 12
     @Published var minimumStock = 8
     @Published var unitPriceText = "12.00"
-    @Published var stockStatus: StockStatus = .inStock
     @Published var imageAssetName: String?
     @Published var imageData: Data?
     @Published private(set) var isLoadingPhoto = false
     @Published private(set) var hasAttemptedSave = false
+    @Published private(set) var duplicateMatch: Supply?
+    @Published private(set) var duplicateError: String?
 
     let mode: Mode
     let storageSuggestions: [String]
@@ -47,6 +50,8 @@ final class SupplyFormViewModel: ObservableObject {
         switch mode {
         case .add:
             barcode = initialBarcode.trimmed
+            let savedMin = UserDefaults.standard.integer(forKey: SettingsViewModel.defaultMinimumStockKey)
+            minimumStock = SettingsViewModel.normalizedDefaultMinimumStock(savedMin)
         case .edit(let supply):
             name = supply.name
             category = supply.category
@@ -60,12 +65,13 @@ final class SupplyFormViewModel: ObservableObject {
             shade = supply.shade
             colorCode = supply.colorCode
             barcode = supply.barcode
+            supplierName = supply.supplierName
+            reorderURL = supply.reorderURL
             swatchColor = Color(hex: supply.swatchHex)
             usageNotes = supply.usageNotes
             quantity = supply.quantity
             minimumStock = supply.minimumStock
             unitPriceText = String(format: "%.2f", supply.unitPrice)
-            stockStatus = supply.stockStatus
             imageAssetName = supply.imageAssetName
             imageData = supply.imageData
         }
@@ -126,8 +132,8 @@ final class SupplyFormViewModel: ObservableObject {
         !name.trimmed.isEmpty && !storageLocation.trimmed.isEmpty
     }
 
-    func syncStatusWithQuantity() {
-        stockStatus = Supply.resolvedStatus(quantity: quantity, minimumStock: minimumStock)
+    var stockStatus: StockStatus {
+        Supply.resolvedStatus(quantity: quantity, minimumStock: minimumStock)
     }
 
     func loadPhoto(from item: PhotosPickerItem?) async {
@@ -138,11 +144,15 @@ final class SupplyFormViewModel: ObservableObject {
         do {
             guard let rawData = try await item.loadTransferable(type: Data.self),
                   let image = UIImage(data: rawData) else { return }
-            imageData = Self.compressedJPEGData(from: image)
-            imageAssetName = nil
+            setPhoto(image: image)
         } catch {
             // Keep existing image if photo transfer fails.
         }
+    }
+
+    func setPhoto(image: UIImage) {
+        imageData = Self.compressedJPEGData(from: image)
+        imageAssetName = nil
     }
 
     func removePhoto() {
@@ -150,50 +160,109 @@ final class SupplyFormViewModel: ObservableObject {
         imageAssetName = ""
     }
 
-    private static func compressedJPEGData(from image: UIImage, maxDimension: CGFloat = 640) -> Data? {
+    static func compressedJPEGData(
+        from image: UIImage,
+        maxDimension: CGFloat = 640,
+        maxBytes: Int = 550_000
+    ) -> Data? {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return image.jpegData(compressionQuality: 0.75) }
-        let scale = min(1, maxDimension / max(size.width, size.height))
-        let targetSize = CGSize(width: size.width * scale, height: size.height * scale)
 
-        let renderer = UIGraphicsImageRenderer(size: targetSize)
-        let resized = renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+
+        var dimension = maxDimension
+        for _ in 0..<3 {
+            let scale = min(1, dimension / max(size.width, size.height))
+            let targetSize = CGSize(
+                width: max(1, (size.width * scale).rounded()),
+                height: max(1, (size.height * scale).rounded())
+            )
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            let resized = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+
+            for quality in [0.76, 0.60, 0.45, 0.30] as [CGFloat] {
+                if let data = resized.jpegData(compressionQuality: quality), data.count <= maxBytes {
+                    return data
+                }
+            }
+            dimension *= 0.7
         }
-        return resized.jpegData(compressionQuality: 0.76)
+
+        let fallbackScale = min(1, 320 / max(size.width, size.height))
+        let fallbackSize = CGSize(
+            width: max(1, (size.width * fallbackScale).rounded()),
+            height: max(1, (size.height * fallbackScale).rounded())
+        )
+        let renderer = UIGraphicsImageRenderer(size: fallbackSize, format: format)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: fallbackSize))
+        }
+        return resized.jpegData(compressionQuality: 0.30)
+    }
+
+    func clearDuplicateWarning() {
+        duplicateMatch = nil
+        duplicateError = nil
+    }
+
+    @discardableResult
+    func restockExistingDuplicate() -> Bool {
+        guard let duplicate = duplicateMatch else { return false }
+        if quantity > 0 {
+            store.adjustStock(for: duplicate.id, delta: quantity)
+        }
+        clearDuplicateWarning()
+        return true
     }
 
     /// Validates and persists. Returns `true` when the sheet can be dismissed.
     func save() -> Bool {
         hasAttemptedSave = true
+        clearDuplicateWarning()
         guard isValid else { return false }
 
         switch mode {
         case .add:
-            store.add(
-                Supply(
-                    ownerUserId: store.activeOwnerUserId ?? "",
-                    name: name.trimmed,
-                    category: category,
-                    storageLocation: storageLocation.trimmed,
-                    purchaseDate: purchaseDate,
-                    expirationDate: hasExpirationDate ? expirationDate : nil,
-                    brand: brand.trimmed,
-                    shade: shade.trimmed,
-                    colorCode: colorCode.trimmed,
-                    barcode: barcode.trimmed,
-                    swatchHex: swatchColor.hexString,
-                    usageNotes: usageNotes.trimmed,
-                    stockStatus: stockStatus,
-                    quantity: quantity,
-                    minimumStock: minimumStock,
-                    unitPrice: parsedUnitPrice,
-                    stockInTotal: quantity,
-                    stockOutTotal: 0,
-                    imageAssetName: imageAssetName,
-                    imageData: imageData
-                )
+            let candidate = Supply(
+                ownerUserId: store.activeOwnerUserId ?? "",
+                name: name.trimmed,
+                category: category,
+                storageLocation: storageLocation.trimmed,
+                purchaseDate: purchaseDate,
+                expirationDate: hasExpirationDate ? expirationDate : nil,
+                brand: brand.trimmed,
+                shade: shade.trimmed,
+                colorCode: colorCode.trimmed,
+                barcode: barcode.trimmed,
+                supplierName: supplierName.trimmed,
+                reorderURL: reorderURL.trimmed,
+                swatchHex: swatchColor.hexString,
+                usageNotes: usageNotes.trimmed,
+                stockStatus: stockStatus,
+                quantity: quantity,
+                minimumStock: minimumStock,
+                unitPrice: parsedUnitPrice,
+                stockInTotal: quantity,
+                stockOutTotal: 0,
+                imageAssetName: imageAssetName,
+                imageData: imageData
             )
+
+            if let existing = store.findDuplicateSupply(for: candidate) {
+                duplicateMatch = existing
+                duplicateError = "'\(existing.name)' is already in your inventory (\(existing.quantity) pcs in \(existing.storageLocation))."
+                return false
+            }
+
+            guard store.add(candidate) else {
+                duplicateError = store.errorMessage
+                return false
+            }
+            return true
         case .edit(var supply):
             let quantityDelta = quantity - supply.quantity
             if quantityDelta > 0 {
@@ -210,6 +279,8 @@ final class SupplyFormViewModel: ObservableObject {
             supply.shade = shade.trimmed
             supply.colorCode = colorCode.trimmed
             supply.barcode = barcode.trimmed
+            supply.supplierName = supplierName.trimmed
+            supply.reorderURL = reorderURL.trimmed
             supply.swatchHex = swatchColor.hexString
             supply.usageNotes = usageNotes.trimmed
             supply.quantity = quantity
@@ -218,8 +289,18 @@ final class SupplyFormViewModel: ObservableObject {
             supply.stockStatus = stockStatus
             supply.imageAssetName = imageAssetName
             supply.imageData = imageData
-            store.update(supply)
+
+            if let colliding = store.findDuplicateSupply(for: supply, excludingID: supply.id) {
+                duplicateMatch = colliding
+                duplicateError = "Another unique product matching '\(colliding.name)' already exists."
+                return false
+            }
+
+            guard store.update(supply) else {
+                duplicateError = store.errorMessage
+                return false
+            }
+            return true
         }
-        return true
     }
 }

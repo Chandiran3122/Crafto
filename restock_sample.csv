@@ -1,0 +1,5 @@
+Name,Category,Storage Location,Quantity,Min Stock,Unit Price,Brand,Shade,SKU,Barcode,Supplier,Reorder URL,Usage Notes
+Heavy Body Titanium White,Painting,Shelf A1,0,4,18.50,Golden,4 oz Tube,GLD-TW4,890111222333,Blick Art Materials,https://www.dickblick.com/categories/acrylics/paint/,Primary opaque white
+Cold Press Watercolor Block,Paper,Bin D2,2,5,24.00,Arches,9x12 300gsm,ARC-912,890111222334,Amazon,www.amazon.com/s?k=arches+watercolor+block,Bare domain tests auto https://
+Round Sable Brush #6,Tools,Drawer B1,1,3,12.00,Princeton,Size 6,PRN-R6,890111222335,Local Craft Store,,Tests row without Reorder URL
+Acid-Free Mounting Tape,Decoration,Drawer B1,10,3,6.50,Scotch,3/4 inch,SCT-075,890111222336,Michaels,https://www.michaels.com,Control item (In Stock)

@@ -13,6 +13,8 @@ struct Supply: Identifiable, Codable, Hashable {
     var shade: String
     var colorCode: String
     var barcode: String
+    var supplierName: String
+    var reorderURL: String
     /// Hex string (RRGGBB) used to render a colour swatch and thumbnail accent.
     var swatchHex: String
     var usageNotes: String
@@ -31,6 +33,7 @@ struct Supply: Identifiable, Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, ownerUserId, name, category, storageLocation, purchaseDate, expirationDate, brand, shade, colorCode, barcode
+        case supplierName, reorderURL
         case swatchHex, usageNotes, stockStatus, quantity, minimumStock, unitPrice
         case stockInTotal, stockOutTotal, imageAssetName, imageData, createdAt, updatedAt
     }
@@ -47,6 +50,8 @@ struct Supply: Identifiable, Codable, Hashable {
         shade: String = "",
         colorCode: String = "",
         barcode: String = "",
+        supplierName: String = "",
+        reorderURL: String = "",
         swatchHex: String = "5B4DF0",
         usageNotes: String = "",
         stockStatus: StockStatus = .inStock,
@@ -71,6 +76,8 @@ struct Supply: Identifiable, Codable, Hashable {
         self.shade = shade
         self.colorCode = colorCode
         self.barcode = barcode
+        self.supplierName = supplierName
+        self.reorderURL = reorderURL
         self.swatchHex = swatchHex
         self.usageNotes = usageNotes
         self.stockStatus = stockStatus
@@ -98,6 +105,8 @@ struct Supply: Identifiable, Codable, Hashable {
         shade = try container.decodeIfPresent(String.self, forKey: .shade) ?? ""
         colorCode = try container.decodeIfPresent(String.self, forKey: .colorCode) ?? ""
         barcode = try container.decodeIfPresent(String.self, forKey: .barcode) ?? ""
+        supplierName = try container.decodeIfPresent(String.self, forKey: .supplierName) ?? ""
+        reorderURL = try container.decodeIfPresent(String.self, forKey: .reorderURL) ?? ""
         swatchHex = try container.decodeIfPresent(String.self, forKey: .swatchHex) ?? "5B4DF0"
         usageNotes = try container.decodeIfPresent(String.self, forKey: .usageNotes) ?? ""
         stockStatus = try container.decodeIfPresent(StockStatus.self, forKey: .stockStatus) ?? .inStock
@@ -167,9 +176,28 @@ extension Supply {
         return String(supplyId.prefix(8)).uppercased()
     }
 
-    /// Case-insensitive match against name, shade, brand, category, colour code, and barcode.
+    /// Suggested restock quantity to bring inventory back to 2x minimum threshold.
+    var suggestedReorderQuantity: Int {
+        max(1, minimumStock * 2 - quantity)
+    }
+
+    /// Validated HTTP(S) purchase link for one-tap restocking.
+    var resolvedReorderURL: URL? {
+        let trimmed = reorderURL.trimmed
+        guard !trimmed.isEmpty, !trimmed.contains(where: { $0.isWhitespace }) else { return nil }
+        let candidate = trimmed.contains("://") ? trimmed : (trimmed.contains(".") ? "https://\(trimmed)" : trimmed)
+        guard let url = URL(string: candidate),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "https" || scheme == "http"),
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// Case-insensitive match against name, shade, brand, category, colour code, barcode, storage, and supplier.
     func matches(searchQuery query: String) -> Bool {
-        [name, shade, brand, colorCode, barcode, category.rawValue].contains {
+        [name, shade, brand, colorCode, barcode, storageLocation, supplierName, category.rawValue].contains {
             $0.localizedCaseInsensitiveContains(query)
         }
     }
@@ -177,7 +205,7 @@ extension Supply {
     /// Formatted English summary used when sharing an existing product from inventory.
     var shareSummaryText: String {
         var lines: [String] = [
-            "CraftStock Product: \(name)",
+            "Crafto Product: \(name)",
             "Category: \(category.rawValue)"
         ]
         if !brand.trimmed.isEmpty {
@@ -197,6 +225,12 @@ extension Supply {
         lines.append("Total Value: $\(String(format: "%.2f", totalValue))")
         if !storageLocation.trimmed.isEmpty {
             lines.append("Storage Location: \(storageLocation.trimmed)")
+        }
+        if !supplierName.trimmed.isEmpty {
+            lines.append("Supplier: \(supplierName.trimmed)")
+        }
+        if let url = resolvedReorderURL {
+            lines.append("Reorder Link: \(url.absoluteString)")
         }
         if let expirationDate {
             lines.append("Expires: \(expirationDate.englishFormatted(date: .abbreviated, time: .omitted))")

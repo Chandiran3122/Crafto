@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct UserManagementView: View {
     @ObservedObject var sessionManager: SessionManager
@@ -64,13 +65,11 @@ struct UserManagementView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .liquidGlassScrollEdge()
             }
             .glassScreenBackground()
             .navigationTitle("User Management")
             .searchable(text: $viewModel.searchText, prompt: "Search name, email, or role")
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 88)
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -90,6 +89,7 @@ struct UserManagementView: View {
             .sheet(item: $selectedUser) { user in
                 UserDetailSheet(
                     user: user,
+                    profileImageData: resolvedProfileImageData(for: user),
                     canToggle: viewModel.canToggleStatus(for: user),
                     canDelete: viewModel.canDelete(for: user),
                     onToggleStatus: {
@@ -157,13 +157,20 @@ struct UserManagementView: View {
         .padding(.top, 4)
     }
 
+    private func resolvedProfileImageData(for user: AppUser) -> Data? {
+        if user.uid == sessionManager.currentUser?.uid {
+            return sessionManager.currentUser?.profileImageData
+        }
+        return user.profileImageData
+    }
+
     private func userRow(_ user: AppUser) -> some View {
         HStack(spacing: 12) {
-            Text(user.initials)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Theme.primaryGradient, in: Circle())
+            UserAvatarView(
+                imageData: resolvedProfileImageData(for: user),
+                initials: user.initials,
+                size: 44
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -205,8 +212,37 @@ struct UserManagementView: View {
     }
 }
 
+struct UserAvatarView: View {
+    let imageData: Data?
+    let initials: String
+    var size: CGFloat = 44
+
+    var body: some View {
+        Group {
+            if let imageData, let uiImage = UIImage(data: imageData) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Text(initials)
+                    .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.primaryGradient)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(.white.opacity(0.4), lineWidth: 1)
+        )
+    }
+}
+
 private struct UserDetailSheet: View {
     let user: AppUser
+    let profileImageData: Data?
     let canToggle: Bool
     let canDelete: Bool
     let onToggleStatus: () -> Void
@@ -217,6 +253,26 @@ private struct UserDetailSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        VStack(spacing: 8) {
+                            UserAvatarView(
+                                imageData: profileImageData,
+                                initials: user.initials,
+                                size: 72
+                            )
+                            Text(user.fullName)
+                                .font(.headline)
+                            Text(user.email)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 6)
+                }
+
                 Section("Profile Details") {
                     LabeledContent("Full Name", value: user.fullName)
                     LabeledContent("Email", value: user.email)
@@ -250,6 +306,7 @@ private struct UserDetailSheet: View {
                     }
                 }
             }
+            .glassModalFormBackground()
             .navigationTitle("User Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

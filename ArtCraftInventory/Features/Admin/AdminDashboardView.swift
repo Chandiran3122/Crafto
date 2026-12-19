@@ -25,11 +25,12 @@ struct AdminDashboardView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 108)
+                .padding(.bottom, 24)
             }
             .glassScreenBackground()
+            .liquidGlassScrollEdge()
             .navigationTitle("Admin Dashboard")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -75,13 +76,29 @@ struct AdminDashboardView: View {
                 }
             }
 
-            Text(sessionManager.currentUser?.fullName ?? "Administrator")
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .foregroundStyle(.white)
+            HStack(spacing: 12) {
+                Button {
+                    coordinator.navigateToAdminTab(.profile)
+                } label: {
+                    UserAvatarView(
+                        imageData: sessionManager.currentUser?.profileImageData,
+                        initials: sessionManager.currentUser?.initials ?? "A",
+                        size: 48
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Admin Profile")
 
-            Text("System-wide user governance, inventory oversight, and security logs.")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.9))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sessionManager.currentUser?.fullName ?? "Administrator")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white)
+
+                    Text("System-wide user governance, inventory oversight, and security logs.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,6 +117,7 @@ struct AdminDashboardView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.blueAccent)
+                .liquidGlassNavigationPill()
             }
 
             LazyVGrid(
@@ -149,9 +167,13 @@ struct AdminDashboardView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.blueAccent)
+                .liquidGlassNavigationPill()
             }
 
-            HStack(spacing: 12) {
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                spacing: 12
+            ) {
                 StatCard(
                     title: "Low Stock Items",
                     value: "\(viewModel.lowStockCount)",
@@ -166,6 +188,37 @@ struct AdminDashboardView: View {
                     systemImage: "xmark.octagon.fill",
                     tint: StockStatus.outOfStock.tint
                 )
+                StatCard(
+                    title: "Global Valuation",
+                    value: viewModel.totalInventoryValue.formatted(.currency(code: "USD").locale(.appEnglish)),
+                    subtitle: "\(viewModel.totalUnitsCount) total units",
+                    systemImage: "dollarsign.circle.fill",
+                    tint: Theme.blueAccent
+                )
+                StatCard(
+                    title: "Expiring / Expired",
+                    value: "\(viewModel.expiringSoonCount)",
+                    subtitle: "Shelf-life attention",
+                    systemImage: "clock.badge.exclamationmark.fill",
+                    tint: .orange
+                )
+            }
+
+            Button {
+                coordinator.navigateToAdminTab(.logs)
+            } label: {
+                HStack {
+                    Label("Audit Logs & .xlsx Reports", systemImage: "doc.badge.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(Theme.blueAccent)
+                .padding(14)
+                .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
             }
         }
     }
@@ -185,11 +238,11 @@ struct AdminDashboardView: View {
                 VStack(spacing: 10) {
                     ForEach(viewModel.recentlyRegisteredUsers) { user in
                         HStack(spacing: 12) {
-                            Text(user.initials)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
-                                .background(Theme.primaryGradient, in: Circle())
+                            UserAvatarView(
+                                imageData: viewModel.resolvedProfileImageData(for: user),
+                                initials: user.initials,
+                                size: 40
+                            )
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(user.fullName)

@@ -86,7 +86,8 @@ struct BarcodeScannerSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
+            .liquidGlassScrollEdge()
             .navigationTitle(isCaptureOnlyMode ? "Scan Barcode" : "Scan & Restock")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -157,45 +158,47 @@ struct BarcodeScannerSheet: View {
             }
 
             VStack {
-                HStack {
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label(
-                            isAnalyzingPhoto ? "Scanning..." : "Scan Photo",
-                            systemImage: "photo.on.rectangle.angled"
-                        )
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .disabled(isAnalyzingPhoto)
+                LiquidGlassContainerView(spacing: 8) {
+                    HStack {
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            Label(
+                                isAnalyzingPhoto ? "Scanning..." : "Scan Photo",
+                                systemImage: "photo.on.rectangle.angled"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .liquidGlassCapsule(interactive: true)
+                        }
+                        .disabled(isAnalyzingPhoto)
 
-                    Spacer()
+                        Spacer()
 
-                    if cameraStatus == .ready {
-                        HStack(spacing: 8) {
-                            Button {
-                                isZoomedIn.toggle()
-                            } label: {
-                                Text(isZoomedIn ? "2x" : "1x")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(isZoomedIn ? .yellow : .white)
-                                    .frame(width: 36, height: 36)
-                                    .background(.ultraThinMaterial, in: Circle())
+                        if cameraStatus == .ready {
+                            HStack(spacing: 8) {
+                                Button {
+                                    isZoomedIn.toggle()
+                                } label: {
+                                    Text(isZoomedIn ? "2x" : "1x")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(isZoomedIn ? .yellow : .white)
+                                        .frame(width: 36, height: 36)
+                                        .liquidGlassCircle(interactive: true)
+                                }
+                                .accessibilityLabel(isZoomedIn ? "Reset zoom to 1x" : "Zoom in 2x")
+
+                                Button {
+                                    isTorchOn.toggle()
+                                } label: {
+                                    Image(systemName: isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(isTorchOn ? .yellow : .white)
+                                        .frame(width: 36, height: 36)
+                                        .liquidGlassCircle(interactive: true)
+                                }
+                                .accessibilityLabel(isTorchOn ? "Turn off flashlight" : "Turn on flashlight")
                             }
-                            .accessibilityLabel(isZoomedIn ? "Reset zoom to 1x" : "Zoom in 2x")
-
-                            Button {
-                                isTorchOn.toggle()
-                            } label: {
-                                Image(systemName: isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(isTorchOn ? .yellow : .white)
-                                    .frame(width: 36, height: 36)
-                                    .background(.ultraThinMaterial, in: Circle())
-                            }
-                            .accessibilityLabel(isTorchOn ? "Turn off flashlight" : "Turn on flashlight")
                         }
                     }
                 }
@@ -264,7 +267,7 @@ struct BarcodeScannerSheet: View {
                         openURL(settingsURL)
                     }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.borderedProminent)
+                    .liquidGlassButton(prominent: true)
                     .tint(Theme.blueAccent)
                 }
             }
@@ -302,6 +305,7 @@ struct BarcodeScannerSheet: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                         .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .liquidGlassRoundedRect(cornerRadius: 12, tint: Theme.blueAccent, interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(manualCode.trimmed.isEmpty)
@@ -317,25 +321,27 @@ struct BarcodeScannerSheet: View {
                 .foregroundStyle(.secondary)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(store.supplies.prefix(6)) { supply in
-                        let code = supply.preferredLinearBarcodeValue
-                        Button {
-                            handleScannedCode(code)
-                        } label: {
-                            HStack(spacing: 6) {
-                                SwatchCircle(hex: supply.swatchHex, size: 12)
-                                Text(supply.name)
-                                    .lineLimit(1)
-                                Text("(\(code))")
-                                    .foregroundStyle(.secondary)
+                LiquidGlassContainerView(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(store.supplies.prefix(6)) { supply in
+                            let code = supply.preferredLinearBarcodeValue
+                            Button {
+                                handleScannedCode(code)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    SwatchCircle(hex: supply.swatchHex, size: 12)
+                                    Text(supply.name)
+                                        .lineLimit(1)
+                                    Text("(\(code))")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .liquidGlassCapsule(interactive: true)
                             }
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(Theme.lavenderSurface, in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -408,11 +414,13 @@ struct BarcodeScannerSheet: View {
             Text("Quick Stock Adjustment")
                 .font(.subheadline.weight(.semibold))
 
-            HStack(spacing: 8) {
-                quickDeltaButton(label: "-1", delta: -1, supply: supply, store: store, isDestructiveTint: true)
-                quickDeltaButton(label: "+1", delta: 1, supply: supply, store: store)
-                quickDeltaButton(label: "+5", delta: 5, supply: supply, store: store)
-                quickDeltaButton(label: "+10", delta: 10, supply: supply, store: store)
+            LiquidGlassContainerView(spacing: 8) {
+                HStack(spacing: 8) {
+                    quickDeltaButton(label: "-1", delta: -1, supply: supply, store: store, isDestructiveTint: true)
+                    quickDeltaButton(label: "+1", delta: 1, supply: supply, store: store)
+                    quickDeltaButton(label: "+5", delta: 5, supply: supply, store: store)
+                    quickDeltaButton(label: "+10", delta: 10, supply: supply, store: store)
+                }
             }
 
             HStack(spacing: 10) {
@@ -428,33 +436,37 @@ struct BarcodeScannerSheet: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .liquidGlassRoundedRect(cornerRadius: 12, tint: Theme.blueAccent, interactive: true)
                 }
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    detailSupplyID = supply.id
-                } label: {
-                    Label("Full Details", systemImage: "info.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
+            LiquidGlassContainerView(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        detailSupplyID = supply.id
+                    } label: {
+                        Label("Full Details", systemImage: "info.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .liquidGlassRoundedRect(cornerRadius: 12, interactive: true)
+                    }
+                    .buttonStyle(.plain)
 
-                Button {
-                    resetScan()
-                } label: {
-                    Label("Scan Next", systemImage: "qrcode.viewfinder")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Theme.blueAccent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Button {
+                        resetScan()
+                    } label: {
+                        Label("Scan Next", systemImage: "qrcode.viewfinder")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Theme.blueAccent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .liquidGlassRoundedRect(cornerRadius: 12, tint: Theme.blueAccent, interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .cardStyle()
@@ -475,7 +487,7 @@ struct BarcodeScannerSheet: View {
                 .foregroundStyle(isDestructiveTint ? Color.primary : Theme.blueAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .liquidGlassRoundedRect(cornerRadius: 11, interactive: true)
         }
         .buttonStyle(.plain)
         .disabled(delta < 0 && supply.quantity <= 0)
@@ -501,29 +513,32 @@ struct BarcodeScannerSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 10) {
-                Button {
-                    resetScan()
-                } label: {
-                    Text("Scan Again")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
+            LiquidGlassContainerView(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        resetScan()
+                    } label: {
+                        Text("Scan Again")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .liquidGlassRoundedRect(cornerRadius: 12, interactive: true)
+                    }
+                    .buttonStyle(.plain)
 
-                Button {
-                    unknownCodeForNewSupply = code
-                } label: {
-                    Label("Add New Product", systemImage: "plus.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Button {
+                        unknownCodeForNewSupply = code
+                    } label: {
+                        Label("Add New Product", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .liquidGlassRoundedRect(cornerRadius: 12, tint: Theme.blueAccent, interactive: true)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .cardStyle()

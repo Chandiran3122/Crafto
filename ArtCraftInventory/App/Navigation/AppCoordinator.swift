@@ -1,5 +1,83 @@
 import Foundation
 import Combine
+import SwiftUI
+import CoreSpotlight
+
+enum InventoryDeepLinkFilter: String, Equatable {
+    case lowStock
+    case expiring
+}
+
+enum AppDeepLink: Equatable {
+    case scanner
+    case inventory(filter: InventoryDeepLinkFilter?)
+    case supplyDetail(UUID)
+
+    static let urlScheme = "craftstock"
+
+    static let scannerURL = URL(string: "\(urlScheme)://scanner")!
+    static let lowStockURL = URL(string: "\(urlScheme)://inventory?filter=lowStock")!
+    static let expiringURL = URL(string: "\(urlScheme)://inventory?filter=expiring")!
+
+    static func supplyURL(for id: UUID) -> URL {
+        URL(string: "\(urlScheme)://supply/\(id.uuidString)")!
+    }
+
+    static func parse(url: URL) -> AppDeepLink? {
+        guard url.scheme?.lowercased() == urlScheme else { return nil }
+        let host = (url.host ?? "").lowercased()
+
+        switch host {
+        case "scanner":
+            return .scanner
+        case "inventory":
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let filterRaw = components?.queryItems?.first(where: { $0.name == "filter" })?.value
+            let filter = filterRaw.flatMap(InventoryDeepLinkFilter.init(rawValue:))
+            return .inventory(filter: filter)
+        case "supply":
+            let pathID = url.pathComponents.first(where: { $0 != "/" }) ?? ""
+            if let uuid = UUID(uuidString: pathID) {
+                return .supplyDetail(uuid)
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    static func parse(userActivity: NSUserActivity) -> AppDeepLink? {
+        if userActivity.activityType == CSSearchableItemActionType,
+           let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+           let supplyID = SupplySpotlightIndexer.supplyID(fromUniqueIdentifier: identifier) {
+            return .supplyDetail(supplyID)
+        }
+        if let url = userActivity.webpageURL {
+            return parse(url: url)
+        }
+        return nil
+    }
+}
+
+@MainActor
+final class DeepLinkBridge {
+    static let shared = DeepLinkBridge()
+    static let didEnqueueNotification = Notification.Name("craftstock.deepLinkEnqueued")
+
+    private var queuedDeepLink: AppDeepLink?
+
+    private init() {}
+
+    func enqueue(_ deepLink: AppDeepLink) {
+        queuedDeepLink = deepLink
+        NotificationCenter.default.post(name: Self.didEnqueueNotification, object: nil)
+    }
+
+    func drain() -> AppDeepLink? {
+        defer { queuedDeepLink = nil }
+        return queuedDeepLink
+    }
+}
 
 enum AdminTab: String, CaseIterable, Identifiable {
     case dashboard
@@ -29,6 +107,16 @@ enum AdminTab: String, CaseIterable, Identifiable {
         case .profile: return "person.crop.circle.fill"
         }
     }
+
+    var outlineIcon: String {
+        switch self {
+        case .dashboard: return "shield.checkered"
+        case .users: return "person.2"
+        case .inventory: return "shippingbox"
+        case .logs: return "list.bullet.rectangle"
+        case .profile: return "person.crop.circle"
+        }
+    }
 }
 
 /// Centralized navigation coordinator that strictly binds routes to verified `AuthenticationState` and `UserRole`.
@@ -44,9 +132,11 @@ final class AppCoordinator: ObservableObject {
     }
 
     @Published private(set) var rootRoute: RootRoute = .loading
+    @Published private(set) var scenePhase: ScenePhase = .active
     @Published var selectedUserTab: AppTab = .home
     @Published var selectedAdminTab: AdminTab = .dashboard
     @Published var accessDeniedAlertMessage: String?
+    @Published var pendingDeepLink: AppDeepLink?
 
     private let sessionManager: SessionManager
     private let permissionService: PermissionService
@@ -65,7 +155,44 @@ final class AppCoordinator: ObservableObject {
             }
             .store(in: &cancellables)
 
+        NotificationCenter.default.publisher(for: DeepLinkBridge.didEnqueueNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                if let link = DeepLinkBridge.shared.drain() {
+                    self?.pendingDeepLink = link
+                }
+            }
+            .store(in: &cancellables)
+
+        if let queued = DeepLinkBridge.shared.drain() {
+            pendingDeepLink = queued
+        }
+
         syncRoute(with: sessionManager.authState)
+    }
+
+    @discardableResult
+    func handleDeepLink(_ url: URL) -> Bool {
+        guard let deepLink = AppDeepLink.parse(url: url) else { return false }
+        pendingDeepLink = deepLink
+        return true
+    }
+
+    @discardableResult
+    func handleUserActivity(_ userActivity: NSUserActivity) -> Bool {
+        guard let deepLink = AppDeepLink.parse(userActivity: userActivity) else { return false }
+        pendingDeepLink = deepLink
+        return true
+    }
+
+    func consumePendingDeepLink() -> AppDeepLink? {
+        defer { pendingDeepLink = nil }
+        return pendingDeepLink
+    }
+
+    func updateScenePhase(_ phase: ScenePhase) {
+        guard scenePhase != phase else { return }
+        scenePhase = phase
     }
 
     func syncRoute(with state: AuthenticationState) {

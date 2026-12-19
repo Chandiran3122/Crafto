@@ -7,10 +7,15 @@ struct RootView: View {
     @ObservedObject var sessionManager: SessionManager
     @ObservedObject var coordinator: AppCoordinator
     @ObservedObject var networkMonitor: NetworkMonitor
-    @Environment(\.scenePhase) private var scenePhase
 
+    @AppStorage("craftstock_has_seen_intro_v1") private var hasSeenIntro = false
+    @AppStorage(SettingsViewModel.appearanceModeKey) private var appearanceModeRaw = AppAppearanceMode.system.rawValue
     @State private var isShowingLoginBuffer = false
     @State private var loginBufferTask: Task<Void, Never>?
+
+    private var appearanceMode: AppAppearanceMode {
+        AppAppearanceMode(rawValue: appearanceModeRaw) ?? .system
+    }
 
     var body: some View {
         ZStack {
@@ -21,8 +26,17 @@ struct RootView: View {
                         .transition(.opacity)
 
                 case .authentication:
-                    AuthView(sessionManager: sessionManager)
+                    if !hasSeenIntro {
+                        OnboardingIntroView {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                hasSeenIntro = true
+                            }
+                        }
                         .transition(.opacity)
+                    } else {
+                        AuthView(sessionManager: sessionManager)
+                            .transition(.opacity)
+                    }
 
                 case .emailVerification(let email):
                     EmailVerificationView(email: email, sessionManager: sessionManager)
@@ -60,7 +74,7 @@ struct RootView: View {
                     .zIndex(20)
             }
 
-            if sessionManager.authState.isAuthenticated && scenePhase != .active {
+            if sessionManager.authState.isAuthenticated && coordinator.scenePhase != .active {
                 privacyShield
                     .zIndex(30)
             }
@@ -74,13 +88,21 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.28), value: coordinator.rootRoute)
+        .animation(.easeInOut(duration: 0.35), value: hasSeenIntro)
         .animation(.easeInOut(duration: 0.30), value: isShowingLoginBuffer)
         .animation(.easeInOut(duration: 0.25), value: networkMonitor.isConnected)
         .tint(Theme.primary)
+        .preferredColorScheme(appearanceMode.preferredColorScheme)
+        .onAppear {
+            applyInterfaceStyle(appearanceMode.interfaceStyle)
+        }
+        .onChange(of: appearanceModeRaw) { _, _ in
+            applyInterfaceStyle(appearanceMode.interfaceStyle)
+        }
         .onChange(of: coordinator.rootRoute) { oldRoute, newRoute in
             handleRouteTransition(from: oldRoute, to: newRoute)
         }
-        .onChange(of: scenePhase) { _, newPhase in
+        .onChange(of: coordinator.scenePhase) { _, newPhase in
             if newPhase == .background && sessionManager.autoLockOnBackground {
                 sessionManager.lockForBackground()
             } else if newPhase == .active && sessionManager.authState.isAuthenticated {
@@ -159,29 +181,35 @@ struct RootView: View {
                             systemImage: sessionManager.biometricIcon
                         )
                         .font(.headline)
-                        .foregroundStyle(Theme.blueAccent)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 12)
-                        .background(.white, in: Capsule())
+                        .liquidGlassCapsule(tint: Theme.blueAccent, interactive: true)
                     }
+                    .buttonStyle(.plain)
                 } else {
                     Button {
                         sessionManager.unlockManually()
                     } label: {
                         Text("Resume Session")
                             .font(.headline)
-                            .foregroundStyle(Theme.blueAccent)
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 24)
                             .padding(.vertical, 12)
-                            .background(.white, in: Capsule())
+                            .liquidGlassCapsule(tint: Theme.blueAccent, interactive: true)
                     }
+                    .buttonStyle(.plain)
                 }
 
                 Button("Sign Out", role: .destructive) {
                     sessionManager.signOut()
                 }
-                .foregroundStyle(.white.opacity(0.9))
                 .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 9)
+                .liquidGlassCapsule(tint: .red, interactive: true)
+                .buttonStyle(.plain)
             }
         }
     }
@@ -193,6 +221,15 @@ struct RootView: View {
             Image(systemName: "lock.fill")
                 .font(.largeTitle)
                 .foregroundStyle(Color.white)
+        }
+    }
+
+    private func applyInterfaceStyle(_ style: UIUserInterfaceStyle) {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
         }
     }
 }

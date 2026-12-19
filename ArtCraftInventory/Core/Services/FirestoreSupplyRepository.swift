@@ -14,6 +14,8 @@ enum FirestoreSupplyMapper {
             "shade": supply.shade,
             "colorCode": supply.colorCode,
             "barcode": supply.barcode,
+            "supplierName": supply.supplierName,
+            "reorderURL": supply.reorderURL,
             "swatchHex": supply.swatchHex,
             "usageNotes": supply.usageNotes,
             "quantity": supply.quantity,
@@ -61,6 +63,8 @@ enum FirestoreSupplyMapper {
         let shade = data["shade"] as? String ?? ""
         let colorCode = data["colorCode"] as? String ?? ""
         let barcode = data["barcode"] as? String ?? ""
+        let supplierName = data["supplierName"] as? String ?? ""
+        let reorderURL = data["reorderURL"] as? String ?? ""
         let swatchHex = data["swatchHex"] as? String ?? "5B4DF0"
         let usageNotes = data["usageNotes"] as? String ?? ""
 
@@ -91,6 +95,8 @@ enum FirestoreSupplyMapper {
             shade: shade,
             colorCode: colorCode,
             barcode: barcode,
+            supplierName: supplierName,
+            reorderURL: reorderURL,
             swatchHex: swatchHex,
             usageNotes: usageNotes,
             stockStatus: stockStatus,

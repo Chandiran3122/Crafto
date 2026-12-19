@@ -1,5 +1,38 @@
 import SwiftUI
 
+/// Vector geometric 'A' brand mark matching the CraftStock app icon.
+struct CraftStockLogoMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let size = min(rect.width, rect.height)
+        let originX = rect.midX - size / 2
+        let originY = rect.midY - size / 2
+
+        func point(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
+            CGPoint(x: originX + nx * size, y: originY + ny * size)
+        }
+
+        var path = Path()
+
+        // Outer 'A' silhouette (clockwise)
+        path.move(to: point(0.433, 0.080))
+        path.addLine(to: point(0.700, 0.080))
+        path.addLine(to: point(1.000, 0.755))
+        path.addLine(to: point(0.880, 0.918))
+        path.addLine(to: point(0.736, 0.565))
+        path.addLine(to: point(0.185, 0.918))
+        path.addLine(to: point(0.000, 0.755))
+        path.closeSubpath()
+
+        // Inner triangular cutout (counter-clockwise)
+        path.move(to: point(0.565, 0.215))
+        path.addLine(to: point(0.268, 0.675))
+        path.addLine(to: point(0.656, 0.435))
+        path.closeSubpath()
+
+        return path
+    }
+}
+
 /// Brand emblem and wordmark for CraftStock, supporting both full-color and strict black-and-white offline presentation.
 struct CraftStockLogoView: View {
     var badgeSize: CGFloat = 76
@@ -8,6 +41,8 @@ struct CraftStockLogoView: View {
     var isMonochrome: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
+
+    private static let brandBlue = Color(red: 0.259, green: 0.459, blue: 0.980)
 
     private var monochromeForeground: Color {
         colorScheme == .dark ? .white : .black
@@ -22,7 +57,7 @@ struct CraftStockLogoView: View {
             emblem
             if showTitle {
                 VStack(spacing: 4) {
-                    Text("CraftStock")
+                    Text("Crafto")
                         .font(.system(size: badgeSize * 0.42, weight: .bold, design: .rounded))
                         .foregroundStyle(isMonochrome ? AnyShapeStyle(monochromeForeground) : AnyShapeStyle(.primary))
 
@@ -41,47 +76,30 @@ struct CraftStockLogoView: View {
         let corner = badgeSize * 0.28
         return ZStack {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(isMonochrome ? monochromeBackground : Color.white)
+
+            CraftStockLogoMark()
                 .fill(
-                    isMonochrome
-                    ? AnyShapeStyle(monochromeForeground)
-                    : AnyShapeStyle(Theme.heroGradient)
+                    isMonochrome ? monochromeForeground : Self.brandBlue,
+                    style: FillStyle(eoFill: true)
                 )
-
-            // Decorative subtle paint-palette arc inside the emblem
-            Circle()
-                .strokeBorder(
-                    (isMonochrome ? monochromeBackground : Color.white).opacity(0.24),
-                    lineWidth: max(1.5, badgeSize * 0.03)
-                )
-                .padding(badgeSize * 0.14)
-
-            ZStack {
-                Image(systemName: "paintpalette.fill")
-                    .font(.system(size: badgeSize * 0.40, weight: .semibold))
-                    .foregroundStyle((isMonochrome ? monochromeBackground : Color.white).opacity(0.32))
-                    .offset(x: -badgeSize * 0.06, y: badgeSize * 0.05)
-
-                Image(systemName: "paintbrush.pointed.fill")
-                    .font(.system(size: badgeSize * 0.44, weight: .bold))
-                    .foregroundStyle(isMonochrome ? monochromeBackground : Color.white)
-                    .offset(x: badgeSize * 0.05, y: -badgeSize * 0.04)
-            }
+                .padding(badgeSize * 0.16)
         }
         .frame(width: badgeSize, height: badgeSize)
         .overlay {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(
                     isMonochrome
-                    ? monochromeBackground.opacity(0.35)
-                    : Color.white.opacity(0.55),
+                    ? monochromeForeground.opacity(0.24)
+                    : Self.brandBlue.opacity(0.16),
                     lineWidth: 1.25
                 )
         }
         .shadow(
-            color: isMonochrome ? Color.black.opacity(0.22) : Theme.blueAccent.opacity(0.32),
-            radius: 16,
+            color: isMonochrome ? Color.black.opacity(0.20) : Theme.blueAccent.opacity(0.22),
+            radius: badgeSize * 0.18,
             x: 0,
-            y: 8
+            y: badgeSize * 0.08
         )
     }
 }

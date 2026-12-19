@@ -103,7 +103,7 @@ struct LoginPaintBufferingView: View {
             hasAppeared = true
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Signing in and painting CraftStock workspace")
+        .accessibilityLabel("Signing in and painting Crafto workspace")
     }
 
     @ViewBuilder

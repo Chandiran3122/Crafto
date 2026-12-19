@@ -70,3 +70,128 @@ enum Theme {
     static let cardShadow = Color(red: 0.22, green: 0.20, blue: 0.48).opacity(0.10)
     static let cornerRadius: CGFloat = 20
 }
+
+// MARK: - Liquid Glass Helpers (iOS 26+ with iOS 17+ Fallback)
+
+struct LiquidGlassContainerView<Content: View>: View {
+    var spacing: CGFloat = 10
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func liquidGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            let base = tint.map { Glass.regular.tint($0) } ?? Glass.regular
+            self.glassEffect(base.interactive(interactive), in: Capsule())
+        } else {
+            self
+                .background {
+                    ZStack {
+                        Capsule().fill(.ultraThinMaterial)
+                        Capsule().fill(tint?.opacity(0.18) ?? Theme.glassTint)
+                    }
+                }
+                .overlay {
+                    Capsule().strokeBorder(Theme.glassBorderGradient(highlight: tint), lineWidth: 1)
+                }
+                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassCircle(tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            let base = tint.map { Glass.regular.tint($0) } ?? Glass.regular
+            self.glassEffect(base.interactive(interactive), in: Circle())
+        } else {
+            self
+                .background {
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        Circle().fill(tint?.opacity(0.18) ?? Theme.glassTint)
+                    }
+                }
+                .overlay {
+                    Circle().strokeBorder(Theme.glassBorderGradient(highlight: tint), lineWidth: 1)
+                }
+                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 3)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassRoundedRect(
+        cornerRadius: CGFloat = Theme.cornerRadius,
+        tint: Color? = nil,
+        interactive: Bool = false
+    ) -> some View {
+        if #available(iOS 26.0, *) {
+            let base = tint.map { Glass.regular.tint($0) } ?? Glass.regular
+            self.glassEffect(base.interactive(interactive), in: .rect(cornerRadius: cornerRadius))
+        } else {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            self
+                .background {
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(tint?.opacity(0.18) ?? Theme.glassTint)
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(Theme.glassBorderGradient(highlight: tint), lineWidth: 1)
+                }
+                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 4)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassButton(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent {
+                self.buttonStyle(.glassProminent)
+            } else {
+                self.buttonStyle(.glass)
+            }
+        } else {
+            self.buttonStyle(.borderedProminent)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassNavigationPill(tint: Color? = nil) -> some View {
+        self
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .liquidGlassCapsule(tint: tint, interactive: true)
+    }
+
+    @ViewBuilder
+    func liquidGlassScrollEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .scrollEdgeEffectStyle(.automatic, for: .top)
+                .scrollEdgeEffectHidden(true, for: .bottom)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func glassModalFormBackground() -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .glassScreenBackground()
+            .liquidGlassScrollEdge()
+    }
+}
+

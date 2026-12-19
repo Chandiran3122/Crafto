@@ -15,6 +15,7 @@ struct AccountDisabledView: View {
                     Circle()
                         .fill(Color.red.opacity(0.12))
                         .frame(width: 96, height: 96)
+                        .liquidGlassCircle(tint: .red)
                     Image(systemName: "person.crop.circle.badge.exclamationmark")
                         .font(.system(size: 42, weight: .semibold))
                         .foregroundStyle(.red)

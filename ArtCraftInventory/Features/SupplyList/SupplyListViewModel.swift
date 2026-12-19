@@ -12,11 +12,34 @@ final class SupplyListViewModel: ObservableObject {
         var id: String { rawValue }
     }
 
+    enum ViewMode: String, CaseIterable, Identifiable {
+        case list = "All Items"
+        case byLocation = "By Location"
+
+        var id: String { rawValue }
+    }
+
+    struct LocationGroup: Identifiable {
+        let locationName: String
+        let supplies: [Supply]
+
+        var id: String { locationName }
+
+        var totalUnits: Int {
+            supplies.reduce(0) { $0 + $1.quantity }
+        }
+
+        var attentionCount: Int {
+            supplies.filter { $0.stockStatus != .inStock }.count
+        }
+    }
+
     @Published var searchText = ""
     @Published var categoryFilter: SupplyCategory?
     @Published var statusFilter: StockStatus?
     @Published var expiringSoonOnly = false
     @Published var sortOption: SortOption = .recent
+    @Published var viewMode: ViewMode = .list
     @Published private(set) var filteredSupplies: [Supply] = []
 
     private let store: SupplyStore
@@ -51,22 +74,41 @@ final class SupplyListViewModel: ObservableObject {
         categoryFilter != nil || statusFilter != nil || expiringSoonOnly || !searchText.isEmpty
     }
 
+    var locationGroups: [LocationGroup] {
+        let grouped = Dictionary(grouping: filteredSupplies) { supply -> String in
+            let trimmed = supply.storageLocation.trimmed
+            return trimmed.isEmpty ? "Unassigned Location" : trimmed
+        }
+        return grouped
+            .map { LocationGroup(locationName: $0.key, supplies: $0.value) }
+            .sorted { lhs, rhs in
+                if lhs.locationName == "Unassigned Location" { return false }
+                if rhs.locationName == "Unassigned Location" { return true }
+                return lhs.locationName.localizedCaseInsensitiveCompare(rhs.locationName) == .orderedAscending
+            }
+    }
+
+    var knownStorageLocations: [String] {
+        let defaults = ["Drawer A2", "Shelf A1", "Shelf B1", "Bin D1", "Rack 2", "Cabinet C3"]
+        let existing = store.supplies.map(\.storageLocation.trimmed).filter { !$0.isEmpty }
+        return Array(Set(defaults + existing)).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    func moveSupply(_ supply: Supply, toLocation newLocation: String) {
+        let cleaned = newLocation.trimmed
+        guard !cleaned.isEmpty, cleaned != supply.storageLocation.trimmed else { return }
+        var updated = supply
+        updated.storageLocation = cleaned
+        store.update(updated)
+    }
+
     func clearFilters() {
         searchText = ""
         categoryFilter = nil
         statusFilter = nil
         expiringSoonOnly = false
-    }
-
-    func updateStatus(for supply: Supply, to status: StockStatus) {
-        var updated = supply
-        updated.stockStatus = status
-        if status == .outOfStock {
-            updated.quantity = 0
-        } else if status == .inStock && updated.quantity <= updated.minimumStock {
-            updated.quantity = updated.minimumStock + 8
-        }
-        store.update(updated)
     }
 
     func delete(_ supply: Supply) {

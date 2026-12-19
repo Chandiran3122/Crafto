@@ -19,6 +19,7 @@ struct EmailVerificationView: View {
                     Circle()
                         .fill(Theme.lavenderSurface)
                         .frame(width: 96, height: 96)
+                        .liquidGlassCircle()
                     Image(systemName: "envelope.badge.shield.half.filled")
                         .font(.system(size: 42, weight: .semibold))
                         .foregroundStyle(Theme.primaryGradient)
@@ -33,7 +34,7 @@ struct EmailVerificationView: View {
                     Text(email)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.blueAccent)
-                    Text("Verify your email address before accessing your CraftStock inventory dashboard.")
+                    Text("Verify your email address before accessing your Crafto inventory dashboard.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -78,8 +79,9 @@ struct EmailVerificationView: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
                     }
+                    .buttonStyle(.plain)
                     .disabled(isWorking)
 
                     Button(role: .destructive) {
@@ -87,8 +89,11 @@ struct EmailVerificationView: View {
                     } label: {
                         Text("Back to Login")
                             .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 18)
                             .padding(.vertical, 8)
+                            .liquidGlassCapsule(interactive: true)
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 24)
 

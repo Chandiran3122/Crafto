@@ -10,6 +10,7 @@ struct AppUser: Identifiable, Codable, Equatable, Hashable, Sendable {
     var accountStatus: AccountStatus
     let createdAt: Date
     var studioName: String
+    var profileImageData: Data?
 
     var id: String { uid }
 
@@ -34,7 +35,8 @@ struct AppUser: Identifiable, Codable, Equatable, Hashable, Sendable {
         role: UserRole,
         accountStatus: AccountStatus,
         createdAt: Date = Date(),
-        studioName: String = ""
+        studioName: String = "",
+        profileImageData: Data? = nil
     ) {
         self.uid = uid
         self.fullName = fullName
@@ -43,6 +45,7 @@ struct AppUser: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.accountStatus = accountStatus
         self.createdAt = createdAt
         self.studioName = studioName
+        self.profileImageData = profileImageData
     }
 
     enum CodingKeys: String, CodingKey {
@@ -53,6 +56,7 @@ struct AppUser: Identifiable, Codable, Equatable, Hashable, Sendable {
         case accountStatus
         case createdAt
         case studioName
+        case profileImageData
     }
 
     init(from decoder: Decoder) throws {
@@ -64,5 +68,6 @@ struct AppUser: Identifiable, Codable, Equatable, Hashable, Sendable {
         accountStatus = try container.decode(AccountStatus.self, forKey: .accountStatus)
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         studioName = try container.decodeIfPresent(String.self, forKey: .studioName) ?? ""
+        profileImageData = try container.decodeIfPresent(Data.self, forKey: .profileImageData)
     }
 }

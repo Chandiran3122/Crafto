@@ -17,7 +17,7 @@ struct SupplyLabelGeneratorView: View {
     @State private var selectedTab: CodeTab = .labelTag
     @State private var copiedFeedback = false
     @State private var isEditingSupply = false
-    @State private var exportedShareImage: Image?
+    @State private var printErrorMessage: String?
     @Environment(\.dismiss) private var dismiss
 
     private var supply: Supply? {
@@ -45,14 +45,12 @@ struct SupplyLabelGeneratorView: View {
                     .padding(16)
                     .frame(maxWidth: 640)
                     .frame(maxWidth: .infinity)
-                    .onAppear { renderShareImage(for: supply) }
-                    .onChange(of: selectedTab) { _, _ in renderShareImage(for: supply) }
-                    .onChange(of: supply) { _, updated in renderShareImage(for: updated) }
                 } else {
                     ContentUnavailableView("Supply Unavailable", systemImage: "qrcode")
                 }
             }
-            .background(Theme.screenBackground.ignoresSafeArea())
+            .glassScreenBackground()
+            .liquidGlassScrollEdge()
             .navigationTitle("QR & Barcode Label")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -64,6 +62,14 @@ struct SupplyLabelGeneratorView: View {
                 if let supply {
                     SupplyFormView(store: store, mode: .edit(supply))
                 }
+            }
+            .alert("Unable to Print PDF", isPresented: Binding(
+                get: { printErrorMessage != nil },
+                set: { if !$0 { printErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { printErrorMessage = nil }
+            } message: {
+                Text(printErrorMessage ?? "")
             }
         }
     }
@@ -78,7 +84,7 @@ struct SupplyLabelGeneratorView: View {
                 .shadow(color: Theme.cardShadow, radius: 14, x: 0, y: 6)
         case .qrCode:
             VStack(spacing: 14) {
-                Text("CraftStock Quick-Scan QR")
+                Text("Crafto Quick-Scan QR")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
 
@@ -252,42 +258,49 @@ struct SupplyLabelGeneratorView: View {
 
     private func actionsSection(for supply: Supply) -> some View {
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Button {
-                    let valueToCopy = selectedTab == .qrCode
-                        ? SupplyCodeService.qrPayload(for: supply)
-                        : supply.preferredLinearBarcodeValue
-                    UIPasteboard.general.string = valueToCopy
-                    withAnimation { copiedFeedback = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                        withAnimation { copiedFeedback = false }
-                    }
-                } label: {
-                    Label(
-                        copiedFeedback ? "Copied!" : "Copy Code",
-                        systemImage: copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.lavenderSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                if let exportedShareImage {
-                    ShareLink(
-                        item: exportedShareImage,
-                        preview: SharePreview("\(supply.name) Label", image: exportedShareImage)
-                    ) {
-                        Label("Share Label", systemImage: "square.and.arrow.up")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            LiquidGlassContainerView(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        let valueToCopy = selectedTab == .qrCode
+                            ? SupplyCodeService.qrPayload(for: supply)
+                            : supply.preferredLinearBarcodeValue
+                        UIPasteboard.general.string = valueToCopy
+                        withAnimation { copiedFeedback = true }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            withAnimation { copiedFeedback = false }
+                        }
+                    } label: {
+                        Label(
+                            copiedFeedback ? "Copied!" : "Copy Code",
+                            systemImage: copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc"
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .liquidGlassRoundedRect(cornerRadius: 14, interactive: true)
                     }
                     .buttonStyle(.plain)
+
+                    shareButton(for: supply)
                 }
+            }
+
+            if selectedTab != .qrCode {
+                Button {
+                    printPDF(for: supply)
+                } label: {
+                    Label(
+                        selectedTab == .barcode ? "Print Barcode as PDF" : "Print Product Details as PDF",
+                        systemImage: "printer.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Theme.primaryGradient, in: Capsule())
+                    .liquidGlassCapsule(tint: Theme.blueAccent, interactive: true)
+                }
+                .buttonStyle(.plain)
             }
 
             Button {
@@ -297,47 +310,102 @@ struct SupplyLabelGeneratorView: View {
                     supply.barcode.trimmed.isEmpty ? "Assign Product Barcode" : "Edit Barcode & SKU",
                     systemImage: "pencil.and.outline"
                 )
-                .font(.subheadline.weight(.medium))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.blueAccent)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private func shareButton(for supply: Supply) -> some View {
+        switch selectedTab {
+        case .labelTag:
+            ShareLink(
+                item: SingleProductLabelPDFDocument(supply: supply, kind: .fullDetails),
+                preview: SharePreview(
+                    "\(supply.name) Details (PDF)",
+                    icon: Image(systemName: "doc.richtext.fill")
+                )
+            ) {
+                Label("Share Label (PDF)", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .liquidGlassRoundedRect(cornerRadius: 14, tint: Theme.blueAccent, interactive: true)
+            }
+            .buttonStyle(.plain)
+
+        case .qrCode:
+            ShareLink(
+                item: QRCodeImageDocument(supply: supply),
+                preview: SharePreview(
+                    "\(supply.name) QR Code (IMG)",
+                    icon: Image(systemName: "qrcode")
+                )
+            ) {
+                Label("Share QR (IMG)", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .liquidGlassRoundedRect(cornerRadius: 14, tint: Theme.blueAccent, interactive: true)
+            }
+            .buttonStyle(.plain)
+
+        case .barcode:
+            ShareLink(
+                item: SingleProductLabelPDFDocument(supply: supply, kind: .barcodeOnly),
+                preview: SharePreview(
+                    "\(supply.name) Barcode (PDF)",
+                    icon: Image(systemName: "barcode")
+                )
+            ) {
+                Label("Share Barcode (PDF)", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .liquidGlassRoundedRect(cornerRadius: 14, tint: Theme.blueAccent, interactive: true)
             }
             .buttonStyle(.plain)
         }
     }
 
     @MainActor
-    private func renderShareImage(for supply: Supply) {
-        let renderTarget: AnyView
+    private func printPDF(for supply: Supply) {
+        let pdfData: Data
+        let jobName: String
         switch selectedTab {
         case .labelTag:
-            renderTarget = AnyView(
-                printableTagCard(for: supply)
-                    .frame(width: 360)
-                    .padding(16)
-                    .background(Color.white)
-            )
-        case .qrCode:
-            if let qr = SupplyCodeService.generateQRCodeImage(from: SupplyCodeService.qrPayload(for: supply), scale: 12) {
-                exportedShareImage = Image(uiImage: qr)
-                return
-            }
-            exportedShareImage = nil
-            return
+            pdfData = SupplyCodeService.generateProductDetailsPDFData(for: supply)
+            jobName = "\(supply.name) - Product Details"
         case .barcode:
-            if let bc = SupplyCodeService.generateBarcodeImage(from: supply.preferredLinearBarcodeValue, scaleX: 4, scaleY: 4) {
-                exportedShareImage = Image(uiImage: bc)
-                return
-            }
-            exportedShareImage = nil
+            pdfData = SupplyCodeService.generateBarcodeOnlyPDFData(for: supply)
+            jobName = "\(supply.name) - Barcode"
+        case .qrCode:
             return
         }
 
-        let renderer = ImageRenderer(content: renderTarget)
-        renderer.scale = 3.0
-        if let uiImage = renderer.uiImage {
-            exportedShareImage = Image(uiImage: uiImage)
+        guard UIPrintInteractionController.canPrint(pdfData) else {
+            printErrorMessage = "PDF printing is not available on this device."
+            return
         }
+
+        let controller = UIPrintInteractionController.shared
+        let printInfo = UIPrintInfo(dictionary: nil)
+        printInfo.outputType = .general
+        printInfo.jobName = jobName
+        controller.printInfo = printInfo
+        controller.printingItem = pdfData
+        controller.present(animated: true)
     }
 }
 

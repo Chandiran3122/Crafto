@@ -45,7 +45,6 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    headerBar
                     overviewGrid
                     monthlyAnalyticsCard
                     recentlyAddedSection
@@ -53,10 +52,38 @@ struct DashboardView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 108)
+                .padding(.bottom, 24)
             }
             .glassScreenBackground()
-            .toolbar(.hidden, for: .navigationBar)
+            .liquidGlassScrollEdge()
+            .navigationTitle("Crafto")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button(action: onSearchTap) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search Inventory")
+
+                    Button {
+                        showingAlertsSheet = true
+                    } label: {
+                        Image(systemName: viewModel.alertItems.isEmpty ? "bell" : "bell.badge.fill")
+                    }
+                    .accessibilityLabel("Stock Notifications")
+                }
+
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: onProfileTap) {
+                        Image(systemName: "person.crop.circle")
+                    }
+                    .accessibilityLabel("Profile & Menu")
+                }
+            }
             .navigationDestination(for: Supply.self) { supply in
                 SupplyDetailView(store: store, supplyID: supply.id)
             }
@@ -67,81 +94,6 @@ struct DashboardView: View {
                 StockAlertsSheet(store: store, alertItems: viewModel.alertItems)
             }
         }
-    }
-
-    // MARK: - Header
-
-    private var headerBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "paintpalette.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.primaryGradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .shadow(color: Theme.blueAccent.opacity(0.28), radius: 8, x: 0, y: 4)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("CraftStock")
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text("Art & Craft Manager")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                headerIconButton(systemImage: "magnifyingglass", label: "Search Inventory", action: onSearchTap)
-
-                Button {
-                    showingAlertsSheet = true
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 38, height: 38)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay {
-                                Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
-                            }
-                            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
-
-                        if !viewModel.alertItems.isEmpty {
-                            Circle()
-                                .fill(StockStatus.outOfStock.tint)
-                                .frame(width: 9, height: 9)
-                                .overlay { Circle().stroke(Theme.cardBackground, lineWidth: 1.5) }
-                                .offset(x: -2, y: 2)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Stock Notifications")
-
-                headerIconButton(systemImage: "person.crop.circle", label: "Profile & Menu", action: onProfileTap)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func headerIconButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 38, height: 38)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(Theme.glassBorderGradient(), lineWidth: 1)
-                }
-                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     // MARK: - Overview Grid
@@ -263,9 +215,7 @@ struct DashboardView: View {
                     Label("Add", systemImage: "plus")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.blueAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.lavenderSurface, in: Capsule())
+                        .liquidGlassNavigationPill()
                 }
                 .buttonStyle(.plain)
             }
@@ -316,11 +266,15 @@ struct DashboardView: View {
                     .font(.headline)
                 Spacer()
                 if !viewModel.alertItems.isEmpty {
-                    Button("See All") {
+                    Button {
                         onViewLowStockTap()
+                    } label: {
+                        Text("See All")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.blueAccent)
+                            .liquidGlassNavigationPill()
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.blueAccent)
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -407,7 +361,7 @@ private struct StockAlertsSheet: View {
                             Button("+10") {
                                 store.adjustStock(for: item.id, delta: 10)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .liquidGlassButton(prominent: true)
                             .tint(Theme.blueAccent)
                             .controlSize(.small)
                         }
@@ -415,6 +369,7 @@ private struct StockAlertsSheet: View {
                     }
                 }
             }
+            .glassModalFormBackground()
             .navigationTitle("Stock Alerts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

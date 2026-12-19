@@ -41,6 +41,28 @@ final class GlobalInventoryViewModel: ObservableObject {
         }
     }
 
+    var totalGlobalValue: Double {
+        filteredSupplies.reduce(0.0) { $0 + $1.totalValue }
+    }
+
+    var totalUnitsCount: Int {
+        filteredSupplies.reduce(0) { $0 + $1.quantity }
+    }
+
+    var lowOrOutCount: Int {
+        filteredSupplies.filter {
+            let status = Supply.resolvedStatus(quantity: $0.quantity, minimumStock: $0.minimumStock)
+            return status == .lowStock || status == .outOfStock
+        }.count
+    }
+
+    func exportGlobalInventoryURL() throws -> URL {
+        try ExcelExportService.writeGlobalInventoryWorkbookFile(
+            supplies: filteredSupplies,
+            userLookup: userLookup
+        )
+    }
+
     func ownerLabel(for ownerUserId: String) -> String {
         if let owner = userLookup[ownerUserId] {
             return "\(owner.fullName) (\(owner.email))"
@@ -99,8 +121,15 @@ final class GlobalInventoryViewModel: ObservableObject {
 }
 
 struct GlobalInventoryView: View {
+    private struct SharePayload: Identifiable {
+        let id = UUID()
+        let url: URL
+        let subject: String
+    }
+
     @ObservedObject var sessionManager: SessionManager
     @StateObject private var viewModel: GlobalInventoryViewModel
+    @State private var sharePayload: SharePayload?
 
     init(sessionManager: SessionManager) {
         self.sessionManager = sessionManager
@@ -111,6 +140,10 @@ struct GlobalInventoryView: View {
         NavigationStack {
             VStack(spacing: 10) {
                 statusFilters
+
+                if !viewModel.filteredSupplies.isEmpty {
+                    analyticsSummaryStrip
+                }
 
                 List {
                     if viewModel.isLoading && viewModel.supplies.isEmpty {
@@ -174,22 +207,33 @@ struct GlobalInventoryView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .liquidGlassScrollEdge()
             }
             .glassScreenBackground()
             .navigationTitle("Global Inventory")
             .searchable(text: $viewModel.searchText, prompt: "Search supply, category, or owner")
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 88)
-            }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        exportGlobalInventory()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .disabled(viewModel.filteredSupplies.isEmpty)
+                    .accessibilityLabel("Export Global Inventory (.xlsx)")
+
                     Button {
                         Task { await viewModel.loadAllSupplies() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                     .disabled(viewModel.isLoading)
+                    .accessibilityLabel("Refresh Global Inventory")
                 }
+            }
+            .sheet(item: $sharePayload) { payload in
+                ActivityShareSheet(fileURL: payload.url, subject: payload.subject)
+                    .presentationDetents([.medium, .large])
             }
             .task {
                 await viewModel.loadAllSupplies()
@@ -211,27 +255,69 @@ struct GlobalInventoryView: View {
         }
     }
 
+    private var analyticsSummaryStrip: some View {
+        HStack(spacing: 10) {
+            summaryMetricPill(title: "Items", value: "\(viewModel.filteredSupplies.count)", tint: Theme.blueAccent)
+            summaryMetricPill(title: "Units", value: "\(viewModel.totalUnitsCount)", tint: Theme.purpleAccent)
+            summaryMetricPill(title: "Value", value: viewModel.totalGlobalValue.formatted(.currency(code: "USD").locale(.appEnglish)), tint: StockStatus.inStock.tint)
+            summaryMetricPill(title: "Alerts", value: "\(viewModel.lowOrOutCount)", tint: viewModel.lowOrOutCount > 0 ? StockStatus.lowStock.tint : StockStatus.inStock.tint)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func summaryMetricPill(title: String, value: String, tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: Theme.cardShadow, radius: 4, x: 0, y: 2)
+    }
+
     private var statusFilters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterChip(
-                    title: "All",
-                    isSelected: viewModel.selectedStatus == nil
-                ) {
-                    viewModel.selectedStatus = nil
-                }
-
-                ForEach(StockStatus.allCases) { status in
+            LiquidGlassContainerView(spacing: 8) {
+                HStack(spacing: 8) {
                     FilterChip(
-                        title: status.rawValue,
-                        isSelected: viewModel.selectedStatus == status
+                        title: "All",
+                        isSelected: viewModel.selectedStatus == nil
                     ) {
-                        viewModel.selectedStatus = status
+                        viewModel.selectedStatus = nil
+                    }
+
+                    ForEach(StockStatus.allCases) { status in
+                        FilterChip(
+                            title: status.rawValue,
+                            isSelected: viewModel.selectedStatus == status
+                        ) {
+                            viewModel.selectedStatus = status
+                        }
                     }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
+        }
+    }
+
+    private func exportGlobalInventory() {
+        do {
+            let url = try viewModel.exportGlobalInventoryURL()
+            sharePayload = SharePayload(
+                url: url,
+                subject: "CraftStock Global Inventory (\(viewModel.filteredSupplies.count) items)"
+            )
+        } catch {
+            viewModel.errorMessage = error.localizedDescription
         }
     }
 }

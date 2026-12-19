@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Craft Inventory</string>
+	<string>Crafto</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,6 +34,16 @@
 				<string>com.googleusercontent.apps.969351547159-gdlj1sfhmfo4igdb0jhorrc29077b3uj</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.example.artcraft.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>craftstock</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
@@ -42,13 +52,25 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>CraftStock uses the camera to scan product barcodes and QR codes for quick stock lookup and restocking.</string>
+	<string>Crafto uses the camera to scan product barcodes and QR codes for quick stock lookup and restocking.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Craft Inventory uses Face ID to keep your studio inventory private.</string>
+	<string>Crafto uses Face ID to keep your studio inventory private.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
